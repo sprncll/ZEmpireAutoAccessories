@@ -12,10 +12,12 @@ namespace ZEmpireAutoAccessories.Services
     public class InventoryService : IInventoryService
     {
         private readonly ApplicationDbContext _context;
+        private readonly StockLedger _ledger;
 
-        public InventoryService(ApplicationDbContext context)
+        public InventoryService(ApplicationDbContext context, StockLedger ledger)
         {
             _context = context;
+            _ledger = ledger;
         }
 
         public async Task<Product?> GetProduct(int productId)
@@ -48,7 +50,7 @@ namespace ZEmpireAutoAccessories.Services
                 .ToListAsync();
         }
 
-        public async Task StockIn(int productId, decimal quantity, string userId, string? unit = null)
+        public async Task StockIn(int productId, decimal quantity, string userId, string? unit = null, StockTag? tag = null)
         {
             if (quantity <= 0)
                 throw new ArgumentException("Stock-in quantity must be greater than zero.");
@@ -56,19 +58,21 @@ namespace ZEmpireAutoAccessories.Services
             await EnsureProductExists(productId);
             quantity = await InBaseUnit(productId, quantity, unit);
 
-            _context.InventoryTransactions.Add(new InventoryTransaction
+            var movement = new InventoryTransaction
             {
                 ProductID = productId,
                 UserId = userId,
                 TransactionType = "IN",
                 Quantity = quantity,
                 TransactionDate = PhTime.Now
-            });
+            };
+            _context.InventoryTransactions.Add(movement);
+            await _ledger.Tag(movement, tag ?? new StockTag(StockReasons.Other));
 
             await _context.SaveChangesAsync();
         }
 
-        public async Task StockOut(int productId, decimal quantity, string userId, string? unit = null)
+        public async Task StockOut(int productId, decimal quantity, string userId, string? unit = null, StockTag? tag = null)
         {
             if (quantity <= 0)
                 throw new ArgumentException("Stock-out quantity must be greater than zero.");
@@ -85,20 +89,22 @@ namespace ZEmpireAutoAccessories.Services
                     $"{UnitOfMeasure.Describe(quantity, byLength)} requested.");
             }
 
-            _context.InventoryTransactions.Add(new InventoryTransaction
+            var movement = new InventoryTransaction
             {
                 ProductID = productId,
                 UserId = userId,
                 TransactionType = "OUT",
                 Quantity = quantity,
                 TransactionDate = PhTime.Now
-            });
+            };
+            _context.InventoryTransactions.Add(movement);
+            await _ledger.Tag(movement, tag ?? new StockTag(StockReasons.Other));
 
             await _context.SaveChangesAsync();
         }
 
         public async Task PostDocumentStock(
-            IReadOnlyCollection<DocumentStockLine> lines, bool consume, string userId)
+            IReadOnlyCollection<DocumentStockLine> lines, bool consume, string userId, StockTag? tag = null)
         {
             // A document can carry the same product on more than one line, and
             // the stock check has to see the total rather than each line on its
@@ -150,14 +156,16 @@ namespace ZEmpireAutoAccessories.Services
 
             foreach (var line in byProduct)
             {
-                _context.InventoryTransactions.Add(new InventoryTransaction
+                var movement = new InventoryTransaction
                 {
                     ProductID = line.ProductID,
                     UserId = userId,
                     TransactionType = consume ? "OUT" : "IN",
                     Quantity = line.Quantity,
                     TransactionDate = PhTime.Now
-                });
+                };
+                _context.InventoryTransactions.Add(movement);
+                await _ledger.Tag(movement, tag ?? new StockTag(StockReasons.Other));
             }
 
             await _context.SaveChangesAsync();

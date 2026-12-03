@@ -1,0 +1,40 @@
+@* The inventory screens, one strip under the title on each of them, so the
+   stock list, its history, what to order and where it comes from are one
+   click apart. Pass the screen it is on as the model. *@
+@model string
+@{
+    var items = new (string Key, string Controller, string Action, string Label, string Icon)[]
+    {
+        ("stock", "Inventory", "Index", "Stock", "<rect width='20' height='5' x='2' y='3' rx='1'/><path d='M4 8v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8'/><path d='M10 12h4'/>"),
+        ("movements", "Inventory", "Movements", "Movements", "<path d='m16 3 4 4-4 4'/><path d='M20 7H4'/><path d='m8 21-4-4 4-4'/><path d='M4 17h16'/>"),
+        ("reorder", "Inventory", "Reorder", "To order", "<circle cx='8' cy='21' r='1'/><circle cx='19' cy='21' r='1'/><path d='M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12'/>"),
+        ("deliveries", "Delivery", "Index", "Deliveries", "<path d='M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2'/><path d='M15 18H9'/><path d='M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14'/><circle cx='17' cy='18' r='2'/><circle cx='7' cy='18' r='2'/>"),
+        ("suppliers", "Supplier", "Index", "Suppliers", "<path d='M3 21h18'/><path d='M5 21V7l8-4v18'/><path d='M19 21V11l-6-4'/>"),
+        ("counts", "InventoryCheck", "Index", "Stock counts", "<path d='M11 6h10'/><path d='M11 12h10'/><path d='M11 18h10'/><path d='m3 6 1.5 1.5L7 5'/><path d='m3 12 1.5 1.5L7 11'/><path d='m3 18 1.5 1.5L7 17'/>"),
+        ("shades", "Inventory", "Shades", "Shade stock", "<circle cx='13.5' cy='6.5' r='.5'/><circle cx='17.5' cy='10.5' r='.5'/><circle cx='8.5' cy='7.5' r='.5'/><circle cx='6.5' cy='12.5' r='.5'/><path d='M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z'/>"),
+        ("cutsizes", "CutSize", "Index", "Cut sizes", "<circle cx='6' cy='6' r='3'/><path d='M8.12 8.12 12 12'/><path d='M20 4 8.12 15.88'/><circle cx='6' cy='18' r='3'/><path d='M14.8 14.8 20 20'/>"),
+    };
+    var toOrder = ViewData["NavToOrder"] as int?;
+}
+<nav class="inv-nav" aria-label="Inventory screens">
+    @foreach (var i in items)
+    {
+        <a asp-controller="@i.Controller" asp-action="@i.Action" class="@(i.Key == Model ? "is-on" : null)"
+           aria-current="@(i.Key == Model ? "page" : null)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">@Html.Raw(i.Icon)</svg>
+            @i.Label
+            @if (i.Key == "reorder" && toOrder > 0)
+            {
+                <span class="inv-nav-count">@toOrder</span>
+            }
+        </a>
+    }
+</nav>
+<script>
+    // On a phone the strip scrolls: start it at the screen you are on.
+    (function () {
+        var nav = document.currentScript.previousElementSibling;
+        var on = nav && nav.querySelector('.is-on');
+        if (on && nav.scrollWidth > nav.clientWidth) { nav.scrollLeft = on.offsetLeft - 16; }
+    })();
+</script>

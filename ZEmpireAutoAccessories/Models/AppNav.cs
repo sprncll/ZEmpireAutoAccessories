@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using ZEmpireAutoAccessories.Authorization;
 
 namespace ZEmpireAutoAccessories.Models
@@ -102,6 +102,12 @@ namespace ZEmpireAutoAccessories.Models
                 new("Stock Counts", "InventoryCheck",
                     "<path d='M11 6h10'/><path d='M11 12h10'/><path d='M11 18h10'/><path d='m3 6 1.5 1.5L7 5'/><path d='m3 12 1.5 1.5L7 11'/><path d='m3 18 1.5 1.5L7 17'/>",
                     new[] { "Inventory" }),
+                new("Deliveries", "Delivery",
+                    "<path d='M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2'/><path d='M15 18H9'/><path d='M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14'/><circle cx='17' cy='18' r='2'/><circle cx='7' cy='18' r='2'/>",
+                    new[] { "Inventory" }),
+                new("Suppliers", "Supplier",
+                    "<path d='M3 21h18'/><path d='M5 21V7l8-4v18'/><path d='M19 21V11l-6-4'/><path d='M9 9v.01'/><path d='M9 12v.01'/><path d='M9 15v.01'/><path d='M9 18v.01'/>",
+                    new[] { "Inventory" }),
                 new("Cut Sizes", "CutSize",
                     "<circle cx='6' cy='6' r='3'/><path d='M8.12 8.12 12 12'/><path d='M20 4 8.12 15.88'/><circle cx='6' cy='18' r='3'/><path d='M14.8 14.8 20 20'/>",
                     new[] { "Inventory" }),
@@ -156,7 +162,7 @@ namespace ZEmpireAutoAccessories.Models
         // Edit can return to the record rather than to the whole list.
         private static readonly HashSet<string> WithDetails = new(StringComparer.OrdinalIgnoreCase)
         {
-            "Customer", "Employee", "InventoryCheck", "Inventory", "JobOrder", "Pricing", "Product",
+            "Customer", "Employee", "InventoryCheck", "Inventory", "Supplier", "Delivery", "JobOrder", "Pricing", "Product",
             "Quotation", "Sales", "Service", "ServiceInvoice", "VehicleChecklist",
             "VehicleClassification", "Vehicle", "Warranty",
         };
@@ -172,6 +178,8 @@ namespace ZEmpireAutoAccessories.Models
         {
             ["CutSize"] = "Inventory",
             ["InventoryCheck"] = "Inventory",
+            ["Supplier"] = "Inventory",
+            ["Delivery"] = "Inventory",
             ["VehicleClassification"] = "Vehicle",
             ["ProductCategory"] = "Product",
         };
@@ -202,7 +210,7 @@ namespace ZEmpireAutoAccessories.Models
             ["Customer"] = "customer", ["Vehicle"] = "vehicle", ["Warranty"] = "warranty",
             ["JobOrder"] = "job order", ["VehicleChecklist"] = "checklist", ["Service"] = "service",
             ["JobType"] = "job type", ["Product"] = "product", ["Inventory"] = "stock item",
-            ["InventoryCheck"] = "stock count", ["Pricing"] = "price", ["Quotation"] = "quotation",
+            ["InventoryCheck"] = "stock count", ["Supplier"] = "supplier", ["Delivery"] = "delivery", ["Pricing"] = "price", ["Quotation"] = "quotation",
             ["Sales"] = "sale", ["ServiceInvoice"] = "invoice", ["Employee"] = "user",
             ["VehicleClassification"] = "vehicle class", ["ProductCategory"] = "category",
         };

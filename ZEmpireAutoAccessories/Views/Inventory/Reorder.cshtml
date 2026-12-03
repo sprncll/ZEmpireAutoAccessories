@@ -1,0 +1,139 @@
+@model List<ZEmpireAutoAccessories.Models.ReorderSuggestion>
+@using ZEmpireAutoAccessories.Models
+@using ZEmpireAutoAccessories.Services
+
+@{
+    ViewData["Title"] = "To Order";
+    ViewData["NavToOrder"] = Model.Count;
+    var ledgerReady = ViewData["LedgerReady"] as bool? ?? false;
+    var total = Model.Sum(r => r.OrderValue ?? 0);
+    var uncosted = Model.Count(r => r.UnitCost == null);
+    var groups = Model.GroupBy(r => (r.LastSupplierID, r.LastSupplierName)).ToList();
+
+    string Lasts(ReorderSuggestion r)
+    {
+        if (r.StockOnHand <= 0) return "Out now";
+        if (r.DaysLeft == null) return "—";
+        var d = r.DaysLeft.Value;
+        return d < 1 ? "< 1 day" : $"{Math.Floor(d):0} days";
+    }
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/inventory.css" asp-append-version="true" />
+}
+
+<div class="zx-page-head">
+    <h1>To Order</h1>
+    <div class="no-print">
+        <button type="button" class="btn btn-outline-secondary" onclick="window.print()">Print list</button>
+        @if (ledgerReady)
+        {
+            <a class="btn btn-zx" asp-controller="Delivery" asp-action="Create" zx-return>Receive delivery</a>
+        }
+    </div>
+</div>
+<p class="zx-page-sub">
+    Everything at or under its reorder level, with enough to cover the next @StockLedger.CoverDays days at the pace of the last @StockLedger.UsageDays.
+    Grouped by the supplier it last came from.
+</p>
+
+<partial name="_InventoryNav" model="@("reorder")" />
+
+<div class="inv-tiles">
+    <div class="inv-tile is-info">
+        <div class="inv-tile-label">Products to order</div>
+        <div class="inv-tile-figure">@Model.Count</div>
+        <div class="inv-tile-sub">@Model.Count(r => r.StockOnHand <= 0) already out</div>
+    </div>
+    <div class="inv-tile is-ink">
+        <div class="inv-tile-label">Estimated cost</div>
+        <div class="inv-tile-figure">@Money.Peso(total)</div>
+        <div class="inv-tile-sub">@(uncosted > 0 ? $"{uncosted} without a unit cost" : "At the last cost paid")</div>
+    </div>
+    <div class="inv-tile is-warn">
+        <div class="inv-tile-label">Suppliers</div>
+        <div class="inv-tile-figure">@groups.Count(g => g.Key.LastSupplierID != null)</div>
+        <div class="inv-tile-sub">@(groups.Any(g => g.Key.LastSupplierID == null) ? "Some never delivered yet" : "One order each")</div>
+    </div>
+    <div class="inv-tile is-bad">
+        <div class="inv-tile-label">Runs out within a week</div>
+        <div class="inv-tile-figure">@Model.Count(r => r.StockOnHand > 0 && r.DaysLeft < 7)</div>
+        <div class="inv-tile-sub">At the current pace</div>
+    </div>
+</div>
+
+@if (!Model.Any())
+{
+    <div class="zx-card">
+        <div class="inv-empty">
+            <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            <h5>Nothing to order</h5>
+            Every product is above its reorder level.
+        </div>
+    </div>
+}
+
+@foreach (var g in groups)
+{
+    var groupTotal = g.Sum(r => r.OrderValue ?? 0);
+    <div class="zx-card mb-3">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 px-3 pt-3 pb-2">
+            <div>
+                <h6 class="mb-0 fw-bold">
+                    @if (g.Key.LastSupplierID != null)
+                    {
+                        <a asp-controller="Supplier" asp-action="Details" asp-route-id="@g.Key.LastSupplierID" class="prod-name text-decoration-none" style="color:inherit">@g.Key.LastSupplierName</a>
+                    }
+                    else
+                    {
+                        <text>No supplier on record</text>
+                    }
+                </h6>
+                <div class="small text-muted">@g.Count() product@(g.Count() == 1 ? "" : "s")@(groupTotal > 0 ? " · about " + Money.Peso(groupTotal) : "")</div>
+            </div>
+            @if (ledgerReady)
+            {
+                <a class="btn btn-sm btn-outline-secondary no-print" asp-controller="Delivery" asp-action="Create"
+                   asp-route-supplierId="@g.Key.LastSupplierID" asp-route-products="@string.Join(",", g.Select(r => r.ProductID))" zx-return>
+                    Receive these
+                </a>
+            }
+        </div>
+        <div class="table-responsive">
+            <table class="table zx-table inv-table reorder-table mb-0">
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th class="num">On hand</th>
+                        <th class="num">Reorder at</th>
+                        <th class="num">Uses</th>
+                        <th class="num">Lasts</th>
+                        <th class="num">Order</th>
+                        <th class="num">Est. cost</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in g)
+                    {
+                        var on = UnitOfMeasure.Split(r.StockOnHand, r.SoldByLength);
+                        var lv = UnitOfMeasure.Split(r.ReorderLevel, r.SoldByLength);
+                        var od = UnitOfMeasure.Split(r.SuggestedOrder, r.SoldByLength);
+                        <tr>
+                            <td>
+                                <a asp-action="Details" asp-route-id="@r.ProductID" class="prod-name">@r.ProductName</a>
+                                <div class="prod-sub">@r.CategoryName@(r.LastDelivered != null ? " · last in " + r.LastDelivered.Value.ToString("MMM d") : "")</div>
+                            </td>
+                            <td class="num"><span class="@(r.StockOnHand <= 0 ? "qty-out" : "fw-semibold")">@on.Value</span><span class="unit">@on.Unit</span></td>
+                            <td class="num">@lv.Value<span class="unit">@lv.Unit</span></td>
+                            <td class="num">@(r.DailyUse <= 0 ? "—" : (r.SoldByLength ? r.DailyUse * 7 / 100m : r.DailyUse * 7) >= 1 ? (r.SoldByLength ? UnitOfMeasure.Describe(r.DailyUse * 7, true) : (r.DailyUse * 7).ToString("0.#")) + " /wk" : (r.SoldByLength ? UnitOfMeasure.Describe(r.DailyUse * 30, true) : (r.DailyUse * 30).ToString("0.#")) + " /mo")</td>
+                            <td class="num"><span class="days-left @(r.StockOnHand <= 0 || r.DaysLeft < 7 ? "is-urgent" : r.DaysLeft < 21 ? "is-soon" : null)">@Lasts(r)</span></td>
+                            <td class="num"><span class="qty-in">@od.Value</span><span class="unit">@od.Unit</span></td>
+                            <td class="num">@(r.OrderValue != null ? Money.Peso(r.OrderValue.Value) : "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

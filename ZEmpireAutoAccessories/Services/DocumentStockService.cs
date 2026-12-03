@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using ZEmpireAutoAccessories.Data;
 using ZEmpireAutoAccessories.Models;
 using ZEmpireAutoAccessories.Services.Interfaces;
@@ -53,7 +53,8 @@ namespace ZEmpireAutoAccessories.Services
                     ? await ForJobOrder(documentId)
                     : await ForServiceInvoice(documentId);
 
-                await _inventory.PostDocumentStock(lines, consume: true, userId);
+                await _inventory.PostDocumentStock(lines, consume: true, userId,
+                    await TagFor(kind, documentId, StockReasons.UsedOnJob));
 
                 // Only once the stock actually moved - a document short on
                 // stock throws above and must not leave a record of a
@@ -74,8 +75,21 @@ namespace ZEmpireAutoAccessories.Services
                             ? await ForJobOrder(documentId)
                             : await ForServiceInvoice(documentId));
 
-            await _inventory.PostDocumentStock(taken, consume: false, userId);
+            await _inventory.PostDocumentStock(taken, consume: false, userId,
+                await TagFor(kind, documentId, StockReasons.JobReversed));
             await _postings.Clear(kind, documentId);
+        }
+
+        /// <summary>The ledger's note of which document moved the stock, by its printed number.</summary>
+        private async Task<StockTag> TagFor(DocumentKind kind, int documentId, string reason)
+        {
+            var number = kind == DocumentKind.JobOrder
+                ? await _context.JobOrders.Where(j => j.JobOrderID == documentId)
+                    .Select(j => j.JobOrderNumber).FirstOrDefaultAsync()
+                : await _context.ServiceInvoices.Where(i => i.ServiceInvoiceID == documentId)
+                    .Select(i => i.InvoiceNumber).FirstOrDefaultAsync();
+
+            return new StockTag(reason, kind.ToString(), documentId, number);
         }
 
         public async Task<IReadOnlyCollection<DocumentStockLine>> ForJobOrder(int jobOrderId)

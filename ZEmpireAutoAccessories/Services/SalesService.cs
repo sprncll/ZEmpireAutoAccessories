@@ -14,11 +14,13 @@ namespace ZEmpireAutoAccessories.Services
     {
         private readonly ApplicationDbContext _context;
         private readonly ICutSizeStore _cutSizes;
+        private readonly StockLedger _ledger;
 
-        public SalesService(ApplicationDbContext context, ICutSizeStore cutSizes)
+        public SalesService(ApplicationDbContext context, ICutSizeStore cutSizes, StockLedger ledger)
         {
             _context = context;
             _cutSizes = cutSizes;
+            _ledger = ledger;
         }
 
         public async Task<Sale?> GetSale(int saleId)
@@ -219,14 +221,17 @@ namespace ZEmpireAutoAccessories.Services
                         // SubTotal is a computed column in the database
                     });
 
-                    _context.InventoryTransactions.Add(new InventoryTransaction
+                    var movement = new InventoryTransaction
                     {
                         ProductID = item.ProductID,
                         UserId = userId,
                         TransactionType = "OUT",
                         Quantity = takenFromStock,
                         TransactionDate = PhTime.Now
-                    });
+                    };
+                    _context.InventoryTransactions.Add(movement);
+                    await _ledger.Tag(movement,
+                        new StockTag(StockReasons.Sold, "Sale", sale.SalesID, sale.InvoiceNumber));
 
                     total += item.UnitPrice * item.Quantity;
                 }

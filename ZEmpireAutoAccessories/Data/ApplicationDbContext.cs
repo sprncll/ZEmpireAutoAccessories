@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using ZEmpireAutoAccessories.Models;
@@ -74,6 +74,12 @@ namespace ZEmpireAutoAccessories.Data
         // Created by Database/AddReorderLevels.sql. Read only after
         // SchemaStatus has confirmed it exists - see ReorderLevels.
         public DbSet<ProductReorderLevel> ProductReorderLevels => Set<ProductReorderLevel>();
+
+        // Database/AddStockLedger.sql - asked about through SchemaStatus first.
+        public DbSet<Supplier> Suppliers => Set<Supplier>();
+        public DbSet<Delivery> Deliveries => Set<Delivery>();
+        public DbSet<TransactionInfo> TransactionInfos => Set<TransactionInfo>();
+        public DbSet<ProductCost> ProductCosts => Set<ProductCost>();
 
         // ----- dbo reporting views (keyless) -----
         public DbSet<VwStockOnHand> StockOnHand => Set<VwStockOnHand>();
@@ -189,6 +195,22 @@ namespace ZEmpireAutoAccessories.Data
             {
                 e.HasOne(x => x.Product).WithMany()
                     .HasForeignKey(x => x.ProductID).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.User).WithMany()
+                    .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            b.Entity<TransactionInfo>(e =>
+            {
+                e.HasOne(x => x.Transaction).WithOne()
+                    .HasForeignKey<TransactionInfo>(x => x.InventoryTransactionID).OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(x => x.Delivery).WithMany()
+                    .HasForeignKey(x => x.DeliveryID).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            b.Entity<Delivery>(e =>
+            {
+                e.HasOne(x => x.Supplier).WithMany(s => s.Deliveries)
+                    .HasForeignKey(x => x.SupplierID).OnDelete(DeleteBehavior.Restrict);
                 e.HasOne(x => x.User).WithMany()
                     .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
             });

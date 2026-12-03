@@ -1,4 +1,4 @@
-@model IEnumerable<ZEmpireAutoAccessories.Models.InventoryCheck>
+﻿@model IEnumerable<ZEmpireAutoAccessories.Models.InventoryCheck>
 
 @{
     ViewData["Title"] = "Stock Counts";
@@ -13,6 +13,11 @@
     </div>
 </div>
 <p class="zx-page-sub">A count records what was physically on the shelf. Reconciling one corrects the system figure to match.</p>
+
+<partial name="_InventoryNav" model="@("counts")" />
+@section Styles {
+    <link rel="stylesheet" href="~/css/inventory.css" asp-append-version="true" />
+}
 
 @if (!string.IsNullOrEmpty(success))
 {

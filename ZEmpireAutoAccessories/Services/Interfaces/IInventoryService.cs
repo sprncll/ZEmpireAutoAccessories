@@ -14,9 +14,10 @@ namespace ZEmpireAutoAccessories.Services.Interfaces
         /// <summary>Stock-on-hand for every product, from the dbo.vw_StockOnHand view.</summary>
         Task<List<VwStockOnHand>> GetStockLevels();
 
-        Task StockIn(int productId, decimal quantity, string userId, string? unit = null);
+        /// <param name="tag">Why - see StockLedger. Null records it as Other.</param>
+        Task StockIn(int productId, decimal quantity, string userId, string? unit = null, StockTag? tag = null);
 
-        Task StockOut(int productId, decimal quantity, string userId, string? unit = null);
+        Task StockOut(int productId, decimal quantity, string userId, string? unit = null, StockTag? tag = null);
 
         Task<bool> HasSufficientStock(int productId, decimal quantity);
 
@@ -28,7 +29,7 @@ namespace ZEmpireAutoAccessories.Services.Interfaces
         /// take stock below zero.
         /// </summary>
         Task PostDocumentStock(
-            IReadOnlyCollection<DocumentStockLine> lines, bool consume, string userId);
+            IReadOnlyCollection<DocumentStockLine> lines, bool consume, string userId, StockTag? tag = null);
 
         Task<List<InventoryTransaction>> GetTransactions(int productId);
 

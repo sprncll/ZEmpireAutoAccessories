@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ZEmpireAutoAccessories.Authorization;
@@ -227,8 +227,11 @@ namespace ZEmpireAutoAccessories.Controllers
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
-                await _inventoryService.PostDocumentStock(increases, consume: false, CurrentUserId);
-                await _inventoryService.PostDocumentStock(decreases, consume: true, CurrentUserId);
+                var countRef = $"Count #{check.InventoryCheckID}";
+                await _inventoryService.PostDocumentStock(increases, consume: false, CurrentUserId,
+                    new StockTag(StockReasons.CountGain, "Count", check.InventoryCheckID, countRef));
+                await _inventoryService.PostDocumentStock(decreases, consume: true, CurrentUserId,
+                    new StockTag(StockReasons.CountLoss, "Count", check.InventoryCheckID, countRef));
                 await tx.CommitAsync();
 
                 TempData["Success"] =

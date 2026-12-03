@@ -1,4 +1,4 @@
-@model ZEmpireAutoAccessories.Models.CutSizeGrid
+﻿@model ZEmpireAutoAccessories.Models.CutSizeGrid
 
 @{
     ViewData["Title"] = "Cut Sizes";
@@ -58,6 +58,11 @@
     length set here, not one of anything. Leave a box empty where the panel does not apply;
     a job that uses an empty pairing cannot be completed until it is filled in.
 </p>
+
+<partial name="_InventoryNav" model="@("cutsizes")" />
+@section Styles {
+    <link rel="stylesheet" href="~/css/inventory.css" asp-append-version="true" />
+}
 
 @if (!string.IsNullOrEmpty(successMessage))
 {

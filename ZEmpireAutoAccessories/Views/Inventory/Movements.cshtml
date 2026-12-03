@@ -1,0 +1,223 @@
+@model List<ZEmpireAutoAccessories.Models.StockMovementRow>
+@using ZEmpireAutoAccessories.Models
+
+@{
+    ViewData["Title"] = "Stock Movements";
+    var from = (DateTime)ViewData["From"]!;
+    var to = (DateTime)ViewData["To"]!;
+    var dir = ViewData["Dir"] as string;
+    var reason = ViewData["Reason"] as string;
+    var search = ViewData["Search"] as string;
+    var productId = ViewData["ProductId"] as int?;
+    var supplierId = ViewData["SupplierId"] as int?;
+    var productName = ViewData["ProductName"] as string;
+    var supplierName = ViewData["SupplierName"] as string;
+    var ledgerReady = ViewData["LedgerReady"] as bool? ?? false;
+    var info = ViewData[Paging.Key] as PageInfo;
+
+    var inCount = ViewData["InCount"] as int? ?? 0;
+    var outCount = ViewData["OutCount"] as int? ?? 0;
+    var inValue = ViewData["InValue"] as decimal? ?? 0;
+    var outValue = ViewData["OutValue"] as decimal? ?? 0;
+    var usedValue = ViewData["UsedValue"] as decimal? ?? 0;
+    var lossValue = ViewData["LossValue"] as decimal? ?? 0;
+
+    var today = PhTime.Now.Date;
+    var ranges = new (string Label, DateTime From, DateTime To)[]
+    {
+        ("Today", today, today),
+        ("7 days", today.AddDays(-6), today),
+        ("30 days", today.AddDays(-30), today),
+        ("This month", new DateTime(today.Year, today.Month, 1), today),
+        ("Last month", new DateTime(today.Year, today.Month, 1).AddMonths(-1), new DateTime(today.Year, today.Month, 1).AddDays(-1)),
+    };
+
+    object Route(object? overrides = null)
+    {
+        var d = new Dictionary<string, object?>
+        {
+            ["from"] = from.ToString("yyyy-MM-dd"), ["to"] = to.ToString("yyyy-MM-dd"),
+            ["dir"] = dir, ["reason"] = reason, ["q"] = search,
+            ["productId"] = productId, ["supplierId"] = supplierId
+        };
+        if (overrides != null)
+            foreach (var p in overrides.GetType().GetProperties())
+                d[p.Name] = p.GetValue(overrides);
+        return d.Where(kv => kv.Value != null && kv.Value as string != "").ToDictionary(kv => kv.Key, kv => kv.Value);
+    }
+    string Link(object? overrides = null)
+    {
+        var r = (Dictionary<string, object?>)Route(overrides);
+        return Context.Request.Path + "?" + string.Join("&", r.Select(kv => kv.Key + "=" + Uri.EscapeDataString(Convert.ToString(kv.Value, System.Globalization.CultureInfo.InvariantCulture)!)));
+    }
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/inventory.css" asp-append-version="true" />
+}
+
+<style>
+    .mv-filters { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:10px; align-items:end; }
+    .mv-filters .form-label { font-size:12px; font-weight:700; color:#7b8290; text-transform:uppercase; letter-spacing:.4px; margin-bottom:4px; }
+    .mv-ranges { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+    .mv-ranges a { font-size:12.5px; font-weight:600; padding:4px 11px; border-radius:999px; border:1px solid var(--zx-line); color:#5d6472; text-decoration:none; background:#fff; }
+    .mv-ranges a:hover { border-color:#b8bec8; color:var(--zx-ink); }
+    .mv-ranges a.is-on { background:var(--zx-ink); border-color:var(--zx-ink); color:#fff; }
+    .mv-chip { display:inline-flex; align-items:center; gap:6px; padding:4px 6px 4px 11px; border-radius:999px; background:#eef0f4; font-size:13px; font-weight:600; margin:10px 6px 0 0; }
+    .mv-chip a { color:#7b8290; text-decoration:none; padding:0 4px; font-size:15px; line-height:1; }
+    .mv-chip a:hover { color:var(--zx-red); }
+    @@media (max-width: 767.98px) { .mv-hide-sm { display:none; } }
+</style>
+
+<div class="zx-page-head">
+    <h1>Stock Movements</h1>
+    <div class="no-print">
+        <button type="button" class="btn btn-outline-secondary" onclick="window.print()">Print</button>
+        <a class="btn btn-outline-secondary" href="@(Link(new { export = "csv" }))">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+            Export to Excel
+        </a>
+    </div>
+</div>
+<p class="zx-page-sub">Every stock in and out - deliveries, jobs, sales, counts and write-offs - from @from.ToString("MMM d, yyyy") to @to.ToString("MMM d, yyyy").</p>
+
+<partial name="_InventoryNav" model="@("movements")" />
+
+@if (!ledgerReady)
+{
+    <div class="inv-notice">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+        <div>Movements show as plain stock in / stock out until <code>Database/AddStockLedger.sql</code> is run. After that, every new movement says why and what it cost.</div>
+    </div>
+}
+
+<div class="inv-tiles">
+    <a class="inv-tile is-good @(dir == "IN" ? "is-on" : null)" href="@(Link(new { dir = dir == "IN" ? null : "IN", page = (int?)null }))">
+        <div class="inv-tile-label">Stock in</div>
+        <div class="inv-tile-figure">@inCount<small>movement@(inCount == 1 ? "" : "s")</small></div>
+        <div class="inv-tile-sub">@(inValue > 0 ? Money.Peso(inValue) + " received" : "—")</div>
+    </a>
+    <a class="inv-tile is-bad @(dir == "OUT" ? "is-on" : null)" href="@(Link(new { dir = dir == "OUT" ? null : "OUT", page = (int?)null }))">
+        <div class="inv-tile-label">Stock out</div>
+        <div class="inv-tile-figure">@outCount<small>movement@(outCount == 1 ? "" : "s")</small></div>
+        <div class="inv-tile-sub">@(outValue > 0 ? Money.Peso(outValue) + " at cost" : "—")</div>
+    </a>
+    <div class="inv-tile is-info">
+        <div class="inv-tile-label">Used on jobs &amp; sales</div>
+        <div class="inv-tile-figure">@Money.Peso(usedValue)</div>
+        <div class="inv-tile-sub">Cost of what went into work</div>
+    </div>
+    <a class="inv-tile is-warn @(reason == StockReasons.Damaged ? "is-on" : null)" href="@(Link(new { reason = reason == StockReasons.Damaged ? null : StockReasons.Damaged, dir = (string?)null }))">
+        <div class="inv-tile-label">Damaged / waste</div>
+        <div class="inv-tile-figure">@Money.Peso(lossValue)</div>
+        <div class="inv-tile-sub">Written off at cost</div>
+    </a>
+</div>
+
+<div class="zx-card padded mb-3 no-print">
+    <form method="get" asp-action="Movements">
+        @if (productId != null) { <input type="hidden" name="productId" value="@productId" /> }
+        @if (supplierId != null) { <input type="hidden" name="supplierId" value="@supplierId" /> }
+        <div class="mv-filters">
+            <div>
+                <label class="form-label" for="mvFrom">From</label>
+                <input type="date" id="mvFrom" name="from" value="@from.ToString("yyyy-MM-dd")" class="form-control" />
+            </div>
+            <div>
+                <label class="form-label" for="mvTo">To</label>
+                <input type="date" id="mvTo" name="to" value="@to.ToString("yyyy-MM-dd")" class="form-control" />
+            </div>
+            <div>
+                <label class="form-label" for="mvDir">Direction</label>
+                <select id="mvDir" name="dir" class="form-select" data-searchable="false">
+                    <option value="">In and out</option>
+                    <option value="IN" selected="@(dir == "IN")">Stock in</option>
+                    <option value="OUT" selected="@(dir == "OUT")">Stock out</option>
+                </select>
+            </div>
+            <div>
+                <label class="form-label" for="mvReason">Reason</label>
+                <select id="mvReason" name="reason" class="form-select" data-searchable="false">
+                    <option value="">Any reason</option>
+                    @foreach (var r in StockReasons.All)
+                    {
+                        <option value="@r.Code" selected="@(reason == r.Code)">@r.Label</option>
+                    }
+                    <option value="none" selected="@(reason == "none")">Not recorded (older)</option>
+                </select>
+            </div>
+            <div style="grid-column: span 2; min-width: 0">
+                <label class="form-label" for="mvQ">Search</label>
+                <input type="text" id="mvQ" name="q" value="@search" class="form-control" placeholder="Product, JO / invoice number, supplier, note" />
+            </div>
+            <div>
+                <button type="submit" class="btn btn-zx w-100">Apply</button>
+            </div>
+        </div>
+        <div class="mv-ranges">
+            @foreach (var r in ranges)
+            {
+                var on = r.From == from && r.To == to;
+                <a href="@(Link(new { from = r.From.ToString("yyyy-MM-dd"), to = r.To.ToString("yyyy-MM-dd"), page = (int?)null }))" class="@(on ? "is-on" : null)">@r.Label</a>
+            }
+        </div>
+        @if (productName != null)
+        {
+            <span class="mv-chip">Product: @productName <a href="@(Link(new { productId = (int?)null }))" title="Show every product">×</a></span>
+        }
+        @if (supplierName != null)
+        {
+            <span class="mv-chip">Supplier: @supplierName <a href="@(Link(new { supplierId = (int?)null }))" title="Show every supplier">×</a></span>
+        }
+    </form>
+</div>
+
+<div class="zx-card">
+    <div class="table-responsive">
+        <table class="table zx-table inv-table mb-0">
+            <thead>
+                <tr>
+                    <th>When</th>
+                    <th>Product</th>
+                    <th>Movement</th>
+                    <th class="num">Quantity</th>
+                    <th class="num mv-hide-sm">Unit cost</th>
+                    <th class="num">Value</th>
+                    <th class="mv-hide-sm">Note</th>
+                    <th class="mv-hide-sm">By</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var m in Model)
+                {
+                    var q = UnitOfMeasure.Split(m.Quantity, m.SoldByLength);
+                    <tr>
+                        <td class="text-nowrap">@m.Date.ToString("MMM d, yyyy")<div class="prod-sub">@m.Date.ToString("h:mm tt")</div></td>
+                        <td>
+                            <a asp-action="Details" asp-route-id="@m.ProductID" class="prod-name">@m.ProductName</a>
+                            <div class="prod-sub">@m.CategoryName</div>
+                        </td>
+                        <td><partial name="_MoveReason" model="m" /></td>
+                        <td class="num"><span class="@(m.IsIn ? "qty-in" : "qty-out")">@(m.IsIn ? "+" : "−")@q.Value</span><span class="unit">@q.Unit</span></td>
+                        <td class="num mv-hide-sm">@(m.UnitCost != null ? Money.Peso(m.UnitCost.Value) : "—")</td>
+                        <td class="num fw-semibold">@(m.Value != null ? Money.Peso(m.Value.Value) : "—")</td>
+                        <td class="mv-hide-sm"><div class="mv-note">@m.Note</div></td>
+                        <td class="mv-hide-sm small text-nowrap">@m.User</td>
+                    </tr>
+                }
+                @if (!Model.Any())
+                {
+                    <tr>
+                        <td colspan="8" class="inv-empty">
+                            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
+                            <h5>No movements</h5>
+                            Nothing matches these filters between @from.ToString("MMM d") and @to.ToString("MMM d, yyyy").
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<partial name="_Pager" />

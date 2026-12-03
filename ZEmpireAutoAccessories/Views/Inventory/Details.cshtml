@@ -1,152 +1,339 @@
-﻿@model ZEmpireAutoAccessories.Models.Product
+@model ZEmpireAutoAccessories.Models.Product
+@using ZEmpireAutoAccessories.Models
+@using ZEmpireAutoAccessories.Services
 
 @{
-    ViewData["Title"] = "Manage Stock";
-    var stockOnHand = ViewData["StockOnHand"] as decimal? ?? 0;
-    var transactions = ViewData["Transactions"] as List<ZEmpireAutoAccessories.Models.InventoryTransaction> ?? new();
-    var successMessage = TempData["Success"] as string;
+    var row = (InventoryRow)ViewData["Row"]!;
+    var history = ViewData["History"] as List<StockMovementRow> ?? new();
+    var ledgerReady = ViewData["LedgerReady"] as bool? ?? false;
+    var canSetReorder = ViewData["CanSetReorder"] as bool? ?? false;
+    var lastSupplier = ViewData["LastSupplier"] as string;
+    var success = TempData["Success"] as string;
     var inventoryError = TempData["InventoryError"] as string;
 
-    var roll = ViewData["SoldByLength"] as bool? ?? false;
+    var roll = row.SoldByLength;
+    var figure = UnitOfMeasure.Split(row.StockOnHand, roll);
+    var perUnit = roll ? "metre" : "piece";
+    var levelShown = roll
+        ? UnitOfMeasure.FromBase(row.ReorderLevel, UnitOfMeasure.Meter).ToString("0.##")
+        : row.ReorderLevel.ToString("0");
+    var canSeeProduct = User.HasClaim(AppClaims.ModuleAccess, "Products");
+
+    ViewData["Title"] = Model.ProductName;
+    const int Shown = 150;
+
+    string Pace()
+    {
+        if (row.DailyUse <= 0) return "Not used lately";
+        // A slow product reads better by the month than as "0 a week".
+        var week = row.DailyUse * 7;
+        var perWeek = roll ? week / 100m : week;
+        string Amount(decimal q) => roll ? UnitOfMeasure.Describe(q, true) : $"{q:0.#} pcs";
+        return perWeek >= 1
+            ? Amount(week) + " a week"
+            : "About " + Amount(row.DailyUse * 30) + " a month";
+    }
+    string Lasts()
+    {
+        if (row.StockOnHand <= 0) return "Out now";
+        if (row.DaysLeft == null) return "No recent use";
+        var d = row.DaysLeft.Value;
+        return d < 1 ? "Under a day" : d >= 365 ? "Over a year" : $"About {Math.Floor(d):0} days";
+    }
 }
 
-<style>
-
-    .stock-figure {
-        font-family: 'Oswald',system-ui,sans-serif;
-        font-weight: 700;
-        font-size: 32px;
-        color: #0b0b0c;
-    }
-
-    .badge-in {
-        background: rgba(34,197,94,.15);
-        color: #15803d;
-        font-weight: 600;
-    }
-
-    .badge-out {
-        background: rgba(239,68,68,.15);
-        color: #b91c1c;
-        font-weight: 600;
-    }
-
-    .btn-zx, .btn-outline-secondary, .btn-outline-danger {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-    }
-</style>
+@section Styles {
+    <link rel="stylesheet" href="~/css/inventory.css" asp-append-version="true" />
+}
 
 <div class="zx-page-head">
     <h1>@Model.ProductName</h1>
+    <div>
+        <a class="btn btn-outline-secondary" asp-action="Movements" asp-route-productId="@Model.ProductID"
+           asp-route-from="@(history.LastOrDefault()?.Date.ToString("yyyy-MM-dd"))">All movements</a>
+        @if (canSeeProduct)
+        {
+            <a class="btn btn-outline-secondary" asp-controller="Product" asp-action="Details" asp-route-id="@Model.ProductID" zx-return>Product details</a>
+        }
+    </div>
 </div>
+<p class="zx-page-sub">@row.CategoryName · @(roll ? "measured by length, costed per metre" : "counted in pieces")</p>
 
-@if (!string.IsNullOrEmpty(successMessage))
+<partial name="_InventoryNav" model="@("stock")" />
+
+@if (!ledgerReady)
 {
-    <div class="alert alert-success">@successMessage</div>
+    <div class="inv-notice">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+        <div>Run <code>Database/AddStockLedger.sql</code> once to record why stock moves and what it costs.</div>
+    </div>
+}
+@if (!string.IsNullOrEmpty(success))
+{
+    <div class="alert alert-success py-2 px-3">@success</div>
 }
 @if (!string.IsNullOrEmpty(inventoryError))
 {
-    <div class="alert alert-danger">@inventoryError</div>
+    <div class="alert alert-danger py-2 px-3">@inventoryError</div>
 }
 
-<div class="zx-card padded">
-    <div class="text-muted small text-uppercase mb-1">Stock On Hand</div>
-    <div class="stock-figure">@ZEmpireAutoAccessories.Models.UnitOfMeasure.Describe(stockOnHand, roll)</div>
-    @if (roll)
-    {
-        @* Roll goods are held in centimetres; show the raw figure too so the
-           metre reading above can be checked against a cut list. *@
-        <div class="text-muted small">@stockOnHand.ToString("N2") cm on the roll</div>
-    }
+<div class="inv-hero">
+    <section class="inv-panel">
+        <h6>
+            On hand
+            @if (row.IsOut) { <span class="mv-badge t-loss">Out of stock</span> }
+            else if (row.IsLow) { <span class="mv-badge t-out">Low stock</span> }
+            else { <span class="mv-badge t-in">In stock</span> }
+        </h6>
+        <div class="inv-big @(row.StockOnHand <= 0 ? "is-zero" : null)">@figure.Value<small>@figure.Unit</small></div>
+        <div class="stock-bar @(row.IsOut ? "is-out" : row.IsLow ? "is-low" : null)"><i style="width:@(row.FillPercent)%"></i></div>
+        <dl class="inv-facts">
+            <dt>Reorder at</dt>
+            <dd>
+                @if (canSetReorder)
+                {
+                    <form asp-action="SetReorderLevel" method="post" class="qty-edit reorder-edit d-inline-flex justify-content-end">
+                        <input type="hidden" name="productId" value="@Model.ProductID" />
+                        <input type="hidden" name="returnTo" value="details" />
+                        <input type="text" inputmode="decimal" name="level" class="form-control form-control-sm qty-box" style="width:70px"
+                               value="@(row.HasOwnReorderLevel ? levelShown : "")" placeholder="@levelShown"
+                               aria-label="Reorder level"
+                               oninput="this.form.classList.toggle('dirty', this.value !== this.defaultValue)" />
+                        <span class="unit ms-1 align-self-center">@(roll ? "m" : "pcs")</span>
+                        <button type="submit" class="qty-save" title="Save reorder level" aria-label="Save reorder level">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    @levelShown <span class="unit">@(roll ? "m" : "pcs")</span>
+                }
+            </dd>
+            @if (roll)
+            {
+                <dt>On the roll</dt>
+                <dd>@row.StockOnHand.ToString("N0") cm</dd>
+            }
+            <dt>Last delivery</dt>
+            <dd>@(lastSupplier ?? "—")</dd>
+        </dl>
+    </section>
+
+    <section class="inv-panel">
+        <h6>Value</h6>
+        <div class="inv-big">@(row.Value != null ? Money.Peso(row.Value.Value) : "—")</div>
+        <dl class="inv-facts mt-3">
+            <dt>Unit cost</dt>
+            <dd>
+                @if (ledgerReady)
+                {
+                    <form asp-action="SetCost" method="post" class="qty-edit d-inline-flex justify-content-end">
+                        <input type="hidden" name="productId" value="@Model.ProductID" />
+                        <input type="hidden" name="returnTo" value="details" />
+                        <input type="text" inputmode="decimal" name="unitCost" class="form-control form-control-sm qty-box" style="width:96px"
+                               value="@row.UnitCost?.ToString("0.00")" placeholder="₱ 0.00" aria-label="Unit cost per @perUnit"
+                               oninput="this.form.classList.toggle('dirty', this.value !== this.defaultValue)" />
+                        <button type="submit" class="qty-save" title="Save unit cost" aria-label="Save unit cost">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <text>—</text>
+                }
+            </dd>
+            <dt>Per</dt>
+            <dd>@perUnit</dd>
+        </dl>
+        @if (ledgerReady && row.UnitCost == null)
+        {
+            <div class="small text-muted mt-2">Set a cost, or enter one when you receive a delivery, to see what this stock is worth.</div>
+        }
+    </section>
+
+    <section class="inv-panel">
+        <h6>Pace</h6>
+        <div class="inv-big" style="font-size:26px">@Lasts()</div>
+        <dl class="inv-facts mt-3">
+            <dt>Uses</dt>
+            <dd>@Pace()</dd>
+            <dt>Suggested order</dt>
+            <dd>
+                @if (row.SuggestedOrder > 0)
+                {
+                    @UnitOfMeasure.Describe(row.SuggestedOrder, roll)
+                }
+                else
+                {
+                    <span class="text-muted fw-normal">None needed</span>
+                }
+            </dd>
+        </dl>
+        @if (row.SuggestedOrder > 0 && ledgerReady)
+        {
+            <a class="btn btn-sm btn-outline-secondary w-100 mt-3" asp-controller="Delivery" asp-action="Create" asp-route-products="@Model.ProductID" zx-return>Receive a delivery of this</a>
+        }
+        <div class="small text-muted mt-2">From the last @StockLedger.UsageDays days of jobs, sales and shop use.</div>
+    </section>
 </div>
 
-<div class="row g-3 mb-3">
-    <div class="col-md-6">
-        <div class="zx-card padded mb-0">
-            <h6 class="mb-3">Stock In</h6>
-            <form asp-action="StockIn" method="post" class="d-flex gap-2">
+<div class="row g-3">
+    <div class="col-lg-4">
+        <section class="inv-panel">
+            <h6>Move stock</h6>
+            <form asp-action="Record" method="post" id="moveForm">
                 <input type="hidden" name="productId" value="@Model.ProductID" />
-                <input type="number" step="0.01" name="quantity" class="form-control" min="0.01" required />
-                @if (roll)
+                <div class="mv-dir">
+                    <input type="radio" name="direction" id="dirIn" value="IN" checked />
+                    <label for="dirIn">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg> Stock in
+                    </label>
+                    <input type="radio" name="direction" id="dirOut" value="OUT" @(row.StockOnHand <= 0 ? "disabled" : null) />
+                    <label for="dirOut" title="@(row.StockOnHand <= 0 ? "Nothing in stock to take out" : null)">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h14"/></svg> Stock out
+                    </label>
+                </div>
+
+                <span class="mv-field-label">How much</span>
+                <div class="input-group mb-3">
+                    <input type="number" step="0.01" min="0.01" name="quantity" class="form-control" required placeholder="0" />
+                    @if (roll)
+                    {
+                        <select name="unit" class="form-select" style="max-width:90px" data-searchable="false">
+                            @foreach (var u in UnitOfMeasure.LengthUnits)
+                            {
+                                <option value="@u" selected="@(u == UnitOfMeasure.Meter)">@u</option>
+                            }
+                        </select>
+                    }
+                    else
+                    {
+                        <span class="input-group-text">pcs</span>
+                    }
+                </div>
+
+                @if (ledgerReady)
                 {
-                    <select name="unit" class="form-select" style="max-width:96px;" data-searchable="false">
-                        @foreach (var u in ZEmpireAutoAccessories.Models.UnitOfMeasure.LengthUnits)
+                    <span class="mv-field-label">Why</span>
+                    <div class="mv-reasons" id="reasonChips">
+                        @foreach (var r in StockReasons.All.Where(r => r.Pickable))
                         {
-                            <option value="@u">@u</option>
+                            var id = "r-" + r.Code;
+                            <input type="radio" name="reason" id="@id" value="@r.Code" data-dir="@(r.Direction ?? "BOTH")"
+                                   checked="@(r.Code == StockReasons.Delivery)" required />
+                            <label for="@id" data-dir="@(r.Direction ?? "BOTH")">@r.Label</label>
                         }
-                    </select>
+                    </div>
+
+                    <div id="costField">
+                        <span class="mv-field-label">Unit cost <span class="text-lowercase fw-normal">per @perUnit</span></span>
+                        <input type="text" inputmode="decimal" name="unitCost" class="form-control mb-3"
+                               placeholder="@(row.UnitCost != null ? "₱" + row.UnitCost.Value.ToString("0.00") + " now - blank keeps it" : "₱ optional")" />
+                    </div>
+
+                    <span class="mv-field-label">Note</span>
+                    <input type="text" name="note" maxlength="250" class="form-control mb-3" placeholder="Optional" />
                 }
-                <button type="submit" class="btn btn-zx">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
-                    Add
-                </button>
+
+                <button type="submit" class="btn btn-success w-100 fw-bold" id="moveGo">Stock in</button>
             </form>
-        </div>
+        </section>
     </div>
-    <div class="col-md-6">
-        <div class="zx-card padded mb-0">
-            <h6 class="mb-3">Stock Out</h6>
-            <form asp-action="StockOut" method="post" class="d-flex gap-2">
-                <input type="hidden" name="productId" value="@Model.ProductID" />
-                <input type="number" step="0.01" name="quantity" class="form-control" min="0.01" required />
-                @if (roll)
-                {
-                    <select name="unit" class="form-select" style="max-width:96px;" data-searchable="false">
-                        @foreach (var u in ZEmpireAutoAccessories.Models.UnitOfMeasure.LengthUnits)
+
+    <div class="col-lg-8">
+        <section class="zx-card mb-0">
+            <div class="d-flex justify-content-between align-items-center px-3 pt-3 pb-2">
+                <h6 class="mb-0 fw-bold">History</h6>
+                <span class="small text-muted">@history.Count movement@(history.Count == 1 ? "" : "s")@(history.Count > Shown ? $" · latest {Shown} shown" : "")</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table zx-table inv-table mb-0">
+                    <thead>
+                        <tr>
+                            <th>When</th>
+                            <th>Movement</th>
+                            <th class="num">Change</th>
+                            <th class="num">Balance</th>
+                            <th class="num">Cost</th>
+                            <th>By</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var m in history.Take(Shown))
                         {
-                            <option value="@u">@u</option>
+                            var q = UnitOfMeasure.Split(m.Quantity, roll);
+                            var b = UnitOfMeasure.Split(m.Balance ?? 0, roll);
+                            <tr>
+                                <td class="text-nowrap">
+                                    @m.Date.ToString("MMM d, yyyy")
+                                    <div class="prod-sub">@m.Date.ToString("h:mm tt")</div>
+                                </td>
+                                <td>
+                                    <partial name="_MoveReason" model="m" />
+                                    @if (!string.IsNullOrEmpty(m.Note))
+                                    {
+                                        <div class="mv-note">@m.Note</div>
+                                    }
+                                </td>
+                                <td class="num"><span class="@(m.IsIn ? "qty-in" : "qty-out")">@(m.IsIn ? "+" : "−")@q.Value</span><span class="unit">@q.Unit</span></td>
+                                <td class="num">@b.Value<span class="unit">@b.Unit</span></td>
+                                <td class="num">
+                                    @if (m.Value != null)
+                                    {
+                                        @Money.Peso(m.Value.Value)
+                                        <div class="prod-sub">@Money.Peso(m.UnitCost) / @(roll ? "m" : "pc")</div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+                                <td class="text-nowrap small">@m.User</td>
+                            </tr>
                         }
-                    </select>
-                }
-                <button type="submit" class="btn btn-outline-danger">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /></svg>
-                    Remove
-                </button>
-            </form>
-        </div>
+                        @if (!history.Any())
+                        {
+                            <tr><td colspan="6" class="inv-empty">No movements yet. Stock in the first delivery to start the history.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
     </div>
 </div>
 
-<div class="zx-card padded">
-    <h6 class="mb-3">Transaction History</h6>
-    <div class="table-responsive">
-    <table class="table zx-table mb-0">
-        <thead>
-            <tr>
-                <th>Date</th>
-                <th>Type</th>
-                <th>Quantity</th>
-                <th>Recorded By</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var t in transactions)
-            {
-                <tr>
-                    <td>@t.TransactionDate.ToString("MMM d, yyyy h:mm tt")</td>
-                    <td>
-                        @if (t.TransactionType == "IN")
-                        {
-                            <span class="badge badge-in">Stock In</span>
-                        }
-                        else
-                        {
-                            <span class="badge badge-out">Stock Out</span>
-                        }
-                    </td>
-                    <td>@ZEmpireAutoAccessories.Models.UnitOfMeasure.Describe(t.Quantity, roll)</td>
-                    <td>@t.User.UserName</td>
-                </tr>
+@section Scripts {
+    <script>
+        // The reasons that fit the direction picked, and the cost box only for a delivery.
+        (function () {
+            var form = document.getElementById('moveForm');
+            var go = document.getElementById('moveGo');
+            var chips = document.getElementById('reasonChips');
+            var cost = document.getElementById('costField');
+
+            function sync() {
+                var dir = form.querySelector('input[name="direction"]:checked').value;
+                go.textContent = dir === 'IN' ? 'Stock in' : 'Stock out';
+                go.className = 'btn w-100 fw-bold ' + (dir === 'IN' ? 'btn-success' : 'btn-danger');
+                if (!chips) { return; }
+                chips.querySelectorAll('input').forEach(function (input) {
+                    var fits = input.dataset.dir === 'BOTH' || input.dataset.dir === dir;
+                    input.hidden = !fits;
+                    input.disabled = !fits;
+                    chips.querySelector('label[for="' + input.id + '"]').hidden = !fits;
+                    if (!fits && input.checked) { input.checked = false; }
+                });
+                if (dir === 'IN' && !chips.querySelector('input:checked')) {
+                    document.getElementById('r-Delivery').checked = true;
+                }
+                var r = chips.querySelector('input:checked');
+                cost.hidden = !(dir === 'IN' && r && (r.value === 'Delivery' || r.value === 'Opening'));
+                cost.querySelector('input').disabled = cost.hidden;
             }
-            @if (!transactions.Any())
-            {
-                <tr>
-                    <td colspan="4" class="text-center text-muted py-3">No transactions recorded yet.</td>
-                </tr>
-            }
-        </tbody>
-    </table>
-    </div>
-</div>
+            form.addEventListener('change', sync);
+            sync();
+        })();
+    </script>
+}

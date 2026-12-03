@@ -1,0 +1,69 @@
+@model ZEmpireAutoAccessories.Models.Supplier
+
+@{
+    var isNew = Model.SupplierID == 0;
+    ViewData["Title"] = isNew ? "New Supplier" : "Edit " + Model.SupplierName;
+}
+
+<div class="zx-page-head">
+    <h1>@(isNew ? "New supplier" : Model.SupplierName)</h1>
+</div>
+<p class="zx-page-sub">@(isNew ? "Who the shop buys from. Only the name is needed." : "Change the supplier's details.")</p>
+
+<div class="zx-card padded narrow">
+    <form asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="@(isNew ? null : Model.SupplierID)" method="post" class="zx-form">
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+
+        <div class="mb-3">
+            <label asp-for="SupplierName" class="form-label"></label>
+            <input asp-for="SupplierName" class="form-control" autofocus placeholder="e.g. 3M Philippines, Llumar Distributor" />
+            <span asp-validation-for="SupplierName" class="text-danger"></span>
+        </div>
+        <div class="row g-3 mb-3">
+            <div class="col-sm-6">
+                <label asp-for="ContactPerson" class="form-label"></label>
+                <input asp-for="ContactPerson" class="form-control" />
+                <span asp-validation-for="ContactPerson" class="text-danger"></span>
+            </div>
+            <div class="col-sm-6">
+                <label asp-for="ContactNumber" class="form-label"></label>
+                <input asp-for="ContactNumber" class="form-control" type="tel" placeholder="09XX XXX XXXX" />
+                <span asp-validation-for="ContactNumber" class="text-danger"></span>
+            </div>
+        </div>
+        <div class="mb-3">
+            <label asp-for="Email" class="form-label"></label>
+            <input asp-for="Email" class="form-control" type="email" />
+            <span asp-validation-for="Email" class="text-danger"></span>
+        </div>
+        <div class="mb-3">
+            <label asp-for="Address" class="form-label"></label>
+            <input asp-for="Address" class="form-control" />
+            <span asp-validation-for="Address" class="text-danger"></span>
+        </div>
+        <div class="mb-3">
+            <label asp-for="Notes" class="form-label"></label>
+            <textarea asp-for="Notes" class="form-control" rows="3" placeholder="Terms, lead time, what they carry"></textarea>
+            <span asp-validation-for="Notes" class="text-danger"></span>
+        </div>
+        @if (!isNew)
+        {
+            <div class="form-check mb-3">
+                <input asp-for="IsActive" class="form-check-input" />
+                <label asp-for="IsActive" class="form-check-label">Active - offered when receiving a delivery</label>
+            </div>
+        }
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-zx">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" /><path d="M17 21v-8H7v8" /><path d="M7 3v5h8" /></svg>
+                Save
+            </button>
+            <a href="@BackLink.For(Context.Request, isNew ? Url.Action("Index") : Url.Action("Details", new { id = Model.SupplierID }))" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

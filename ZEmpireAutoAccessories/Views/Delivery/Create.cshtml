@@ -1,0 +1,290 @@
+@model ZEmpireAutoAccessories.Models.Delivery
+@using ZEmpireAutoAccessories.Models
+@using ZEmpireAutoAccessories.Controllers
+
+@{
+    ViewData["Title"] = "Receive Delivery";
+    var choices = ViewData["Choices"] as List<DeliveryController.ProductChoice> ?? new();
+    var draft = ViewData["Draft"] as List<DeliveryController.DraftLine> ?? new();
+    var suppliers = ViewData["Suppliers"] as List<Supplier> ?? new();
+    if (draft.Count == 0) { draft.Add(new DeliveryController.DraftLine(0, "", "", "")); }
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/inventory.css" asp-append-version="true" />
+}
+
+<style>
+    .dl-head { display:grid; grid-template-columns: 2fr 1fr 1.2fr; gap:12px; }
+    @@media (max-width: 767.98px) { .dl-head { grid-template-columns: 1fr; } }
+    .dl-head .form-label, .dl-card-title { font-size:12px; font-weight:700; color:#7b8290; text-transform:uppercase; letter-spacing:.4px; margin-bottom:4px; }
+    .dl-new-supplier { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; padding:10px; border:1px dashed #cfd4dc; border-radius:10px; background:#fafbfc; }
+    .dl-new-supplier input { flex:1 1 160px; }
+    .dl-link { border:0; background:none; padding:0; font-size:12.5px; font-weight:600; color:var(--zx-red); }
+    .dl-link:hover { text-decoration:underline; }
+    .dl-lines .input-group .form-select { max-width:78px; }
+    .dl-stock { font-size:12px; color:#98a0ad; margin-top:4px; }
+    .dl-add { margin:10px 16px 4px; }
+</style>
+
+<div class="zx-page-head">
+    <h1>Receive delivery</h1>
+</div>
+<p class="zx-page-sub">Everything on one supplier receipt, in one go. Each line is stocked in with its cost, and that cost becomes the product's cost from now on.</p>
+
+<partial name="_InventoryNav" model="@("deliveries")" />
+
+<form asp-action="Create" method="post" id="deliveryForm" novalidate>
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+
+    <div class="zx-card padded mb-3">
+        <div class="dl-head">
+            <div>
+                <label class="form-label" for="supplierId">Supplier</label>
+                <select name="supplierId" id="supplierId" class="form-select">
+                    <option value="">No supplier / walk-in purchase</option>
+                    @foreach (var s in suppliers)
+                    {
+                        <option value="@s.SupplierID" selected="@(s.SupplierID == Model.SupplierID)">@s.SupplierName</option>
+                    }
+                </select>
+                <button type="button" class="dl-link mt-1" id="newSupplierToggle">+ New supplier</button>
+                <div class="dl-new-supplier" id="newSupplier" hidden>
+                    <input type="text" class="form-control form-control-sm" id="nsName" placeholder="Supplier name" maxlength="120" />
+                    <input type="tel" class="form-control form-control-sm" id="nsNumber" placeholder="Contact number (optional)" maxlength="30" />
+                    <button type="button" class="btn btn-sm btn-zx" id="nsSave">Add</button>
+                    <div class="small text-danger w-100" id="nsError" hidden></div>
+                </div>
+            </div>
+            <div>
+                <label class="form-label" for="deliveryDate">Date received</label>
+                <input type="date" name="deliveryDate" id="deliveryDate" class="form-control"
+                       value="@Model.DeliveryDate.ToString("yyyy-MM-dd")" max="@PhTime.Now.ToString("yyyy-MM-dd")" />
+            </div>
+            <div>
+                <label class="form-label" for="referenceNo">DR / invoice no.</label>
+                <input type="text" name="referenceNo" id="referenceNo" class="form-control" value="@Model.ReferenceNo" maxlength="60" placeholder="From the supplier's receipt" />
+            </div>
+        </div>
+        <div class="mt-3">
+            <label class="form-label dl-card-title" for="notes">Notes</label>
+            <input type="text" name="notes" id="notes" class="form-control" value="@Model.Notes" maxlength="500" placeholder="Optional" />
+        </div>
+    </div>
+
+    <div class="zx-card mb-3">
+        <div class="table-responsive" style="overflow:visible">
+            <table class="table zx-table inv-table dl-lines mb-0">
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Quantity</th>
+                        <th>Unit cost</th>
+                        <th class="text-end">Line total</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="dlBody">
+                    @foreach (var d in draft)
+                    {
+                        <tr class="dl-line">
+                            <td class="dl-product">
+                                <select name="productId" class="form-select dl-pick" aria-label="Product">
+                                    <option value="0">Pick a product…</option>
+                                    @foreach (var grp in choices.GroupBy(c => c.CategoryName))
+                                    {
+                                        <optgroup label="@grp.Key">
+                                            @foreach (var c in grp)
+                                            {
+                                                var stock = UnitOfMeasure.Split(c.StockOnHand, c.SoldByLength);
+                                                <option value="@c.ProductID" selected="@(c.ProductID == d.ProductID)"
+                                                        data-roll="@(c.SoldByLength ? "1" : "0")" data-cost="@c.UnitCost?.ToString("0.00")"
+                                                        data-stock="@stock.Value @stock.Unit">@c.ProductName</option>
+                                            }
+                                        </optgroup>
+                                    }
+                                </select>
+                                <div class="dl-stock"></div>
+                            </td>
+                            <td class="dl-qty">
+                                <div class="input-group">
+                                    <input type="text" inputmode="decimal" name="quantity" class="form-control dl-q" value="@d.Quantity" placeholder="0" aria-label="Quantity" />
+                                    <select name="unit" class="form-select dl-unit" data-searchable="false" aria-label="Unit">
+                                        @foreach (var u in UnitOfMeasure.LengthUnits)
+                                        {
+                                            <option value="@u" selected="@(u == (string.IsNullOrEmpty(d.Unit) ? UnitOfMeasure.Meter : d.Unit))">@u</option>
+                                        }
+                                    </select>
+                                    <span class="input-group-text dl-pcs">pcs</span>
+                                </div>
+                            </td>
+                            <td class="dl-cost">
+                                <input type="text" inputmode="decimal" name="unitCost" class="form-control dl-c" value="@d.UnitCost" placeholder="₱ 0.00" aria-label="Unit cost" />
+                                <div class="dl-hint"></div>
+                            </td>
+                            <td class="dl-total">—</td>
+                            <td class="dl-remove">
+                                <button type="button" class="icon-btn dl-del" title="Remove line" aria-label="Remove line">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary dl-add" id="dlAdd">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            Add product
+        </button>
+        <div class="dl-sum">
+            <span class="text-muted"><span id="dlCount">0</span> product(s)</span>
+            <span class="text-muted">Total cost <strong id="dlTotal" class="text-dark ms-2">₱0.00</strong></span>
+        </div>
+    </div>
+
+    <div class="form-actions">
+        <button type="submit" class="btn btn-zx btn-lg">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            Receive into stock
+        </button>
+        <a href="@BackLink.For(Context.Request, Url.Action("Index"))" class="btn btn-outline-secondary btn-lg">Cancel</a>
+    </div>
+</form>
+
+@section Scripts {
+    <script>
+        (function () {
+            var body = document.getElementById('dlBody');
+            var form = document.getElementById('deliveryForm');
+            // A clean copy of a line, taken before the page enhances its selects.
+            var blank = body.querySelector('.dl-line').cloneNode(true);
+            blank.querySelectorAll('input').forEach(function (i) { i.value = ''; i.removeAttribute('value'); });
+            blank.querySelectorAll('.dl-pick option').forEach(function (o) { o.removeAttribute('selected'); o.selected = false; });
+
+            var peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
+            function num(v) { var n = parseFloat(String(v || '').replace(/[₱,\s]/g, '')); return isNaN(n) ? null : n; }
+
+            function sync(line) {
+                var opt = line.querySelector('.dl-pick').selectedOptions[0];
+                var picked = opt && opt.value !== '0';
+                var roll = picked && opt.getAttribute('data-roll') === '1';
+                line.querySelector('.dl-unit').hidden = !roll;
+                line.querySelector('.dl-unit').disabled = !roll;
+                line.querySelector('.dl-pcs').hidden = roll;
+                line.querySelector('.dl-stock').textContent = picked ? 'On hand: ' + opt.getAttribute('data-stock') : '';
+                var cost = line.querySelector('.dl-c');
+                var known = picked ? opt.getAttribute('data-cost') : '';
+                line.querySelector('.dl-hint').textContent = picked
+                    ? (roll ? 'per metre' : 'per piece') + (known ? ' · last ₱' + known : '')
+                    : '';
+                if (picked && known && !cost.value && !cost.dataset.touched) { cost.value = known; }
+                total();
+            }
+
+            function lineTotal(line) {
+                var opt = line.querySelector('.dl-pick').selectedOptions[0];
+                var q = num(line.querySelector('.dl-q').value), c = num(line.querySelector('.dl-c').value);
+                if (!opt || opt.value === '0' || q == null || c == null) { return null; }
+                if (opt.getAttribute('data-roll') === '1') {
+                    var u = line.querySelector('.dl-unit').value;
+                    q = u === 'cm' ? q / 100 : u === 'in' ? q * 0.0254 : q;
+                }
+                return q * c;
+            }
+
+            function total() {
+                var sum = 0, count = 0;
+                body.querySelectorAll('.dl-line').forEach(function (line) {
+                    var t = lineTotal(line);
+                    line.querySelector('.dl-total').textContent = t == null ? '—' : peso.format(t);
+                    if (t != null) { sum += t; }
+                    if (line.querySelector('.dl-pick').value !== '0') { count++; }
+                });
+                document.getElementById('dlTotal').textContent = peso.format(sum);
+                document.getElementById('dlCount').textContent = count;
+            }
+
+            body.addEventListener('change', function (e) {
+                var line = e.target.closest('.dl-line');
+                if (!line) { return; }
+                if (e.target.classList.contains('dl-pick')) { sync(line); } else { total(); }
+            });
+            body.addEventListener('input', function (e) {
+                if (e.target.classList.contains('dl-c')) { e.target.dataset.touched = '1'; }
+                total();
+            });
+            body.addEventListener('click', function (e) {
+                var del = e.target.closest('.dl-del');
+                if (!del) { return; }
+                var lines = body.querySelectorAll('.dl-line');
+                var line = del.closest('.dl-line');
+                if (lines.length > 1) { line.remove(); }
+                else {
+                    line.replaceWith(blank.cloneNode(true));
+                    sync(body.querySelector('.dl-line'));
+                }
+                total();
+            });
+            // Enter in the last box of a line starts the next one rather than posting.
+            body.addEventListener('keydown', function (e) {
+                if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') { return; }
+                e.preventDefault();
+                if (e.target.classList.contains('dl-c')) { add(); }
+            });
+
+            function add() {
+                var line = blank.cloneNode(true);
+                body.appendChild(line);
+                sync(line);
+                setTimeout(function () {
+                    var pick = line.querySelector('.ss-trigger, .dl-pick, button, input');
+                    if (pick) { pick.focus(); }
+                }, 30);
+            }
+            document.getElementById('dlAdd').addEventListener('click', add);
+
+            body.querySelectorAll('.dl-line').forEach(sync);
+
+            form.addEventListener('submit', function () {
+                form.querySelectorAll('button[type="submit"]').forEach(function (b) { b.disabled = true; });
+            });
+
+            // A supplier not on the list yet, added without leaving the page.
+            var toggle = document.getElementById('newSupplierToggle');
+            var box = document.getElementById('newSupplier');
+            var err = document.getElementById('nsError');
+            toggle.addEventListener('click', function () {
+                box.hidden = !box.hidden;
+                if (!box.hidden) { document.getElementById('nsName').focus(); }
+            });
+            box.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') { e.preventDefault(); document.getElementById('nsSave').click(); }
+            });
+            document.getElementById('nsSave').addEventListener('click', function () {
+                var data = new FormData();
+                data.append('supplierName', document.getElementById('nsName').value);
+                data.append('contactNumber', document.getElementById('nsNumber').value);
+                data.append('__RequestVerificationToken', form.querySelector('input[name="__RequestVerificationToken"]').value);
+                err.hidden = true;
+                fetch('@Url.Action("QuickCreate", "Supplier")', { method: 'POST', body: data, credentials: 'same-origin' })
+                    .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+                    .then(function (res) {
+                        if (!res.ok) { err.textContent = res.j.error || 'Could not add the supplier.'; err.hidden = false; return; }
+                        var select = document.getElementById('supplierId');
+                        var opt = Array.prototype.find.call(select.options, function (o) { return o.value === String(res.j.id); });
+                        if (!opt) {
+                            opt = new Option(res.j.name, res.j.id);
+                            select.add(opt);
+                        }
+                        select.value = String(res.j.id);
+                        select.dispatchEvent(new Event('change', { bubbles: true }));
+                        box.hidden = true;
+                        document.getElementById('nsName').value = '';
+                        document.getElementById('nsNumber').value = '';
+                    })
+                    .catch(function () { err.textContent = 'Could not reach the server.'; err.hidden = false; });
+            });
+        })();
+    </script>
+}

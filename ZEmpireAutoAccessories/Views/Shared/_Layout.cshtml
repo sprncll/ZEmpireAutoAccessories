@@ -79,6 +79,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/searchable-select.css" asp-append-version="true" />
+    @* A module's own stylesheet, for the screens that share one. *@
+    @await RenderSectionAsync("Styles", required: false)
     @* Whether the menu was folded to icons last time. Applied before the
        page paints, so it does not open wide and then snap shut on every
        navigation. *@

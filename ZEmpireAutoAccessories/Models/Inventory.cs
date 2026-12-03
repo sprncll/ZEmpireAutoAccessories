@@ -41,6 +41,34 @@ namespace ZEmpireAutoAccessories.Models
 
         /// <summary>False while the product is on the default level.</summary>
         public bool HasOwnReorderLevel { get; set; }
+
+        /// <summary>Per piece, or per metre for roll goods. Null when not set.</summary>
+        public decimal? UnitCost { get; set; }
+
+        public decimal? Value => Services.StockLedger.ValueOf(StockOnHand, SoldByLength, UnitCost);
+
+        /// <summary>Used per day in the stock unit, over the last StockLedger.UsageDays.</summary>
+        public decimal DailyUse { get; set; }
+
+        public decimal? DaysLeft => Services.StockLedger.DaysLeft(StockOnHand, DailyUse);
+
+        /// <summary>In the stock unit; 0 when nothing needs ordering.</summary>
+        public decimal SuggestedOrder =>
+            Services.StockLedger.Suggest(StockOnHand, ReorderLevel, DailyUse, SoldByLength);
+
+        public bool IsOut => StockOnHand <= 0;
+        public bool IsLow => Services.ReorderLevels.IsLow(StockOnHand, ReorderLevel);
+
+        /// <summary>How full against twice the reorder level, 0-100, for the bar under the figure.</summary>
+        public int FillPercent
+        {
+            get
+            {
+                if (StockOnHand <= 0) return 0;
+                var full = ReorderLevel > 0 ? ReorderLevel * 2 : 1;
+                return (int)Math.Clamp(Math.Round(StockOnHand / full * 100m), 4, 100);
+            }
+        }
     }
 
     /// <summary>One row of a stock count sheet: what the system holds, ready for a shelf figure.</summary>

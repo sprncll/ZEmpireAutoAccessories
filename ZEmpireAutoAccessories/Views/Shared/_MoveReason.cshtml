@@ -1,0 +1,36 @@
+@* Why a movement happened, and a link to the document behind it. *@
+@model ZEmpireAutoAccessories.Models.StockMovementRow
+@using ZEmpireAutoAccessories.Models
+@{
+    var (controller, id) = Model.DocumentKind switch
+    {
+        "JobOrder" => ("JobOrder", Model.DocumentID),
+        "ServiceInvoice" => ("ServiceInvoice", Model.DocumentID),
+        "Sale" => ("Sales", Model.DocumentID),
+        "Count" => ("InventoryCheck", Model.DocumentID),
+        "Delivery" => ("Delivery", Model.DocumentID),
+        _ => ((string?)null, (int?)null)
+    };
+    var label = StockReasons.LabelOf(Model.Reason);
+    // Before the ledger script, the direction is all there is.
+    if (string.IsNullOrEmpty(Model.Reason)) { label = Model.IsIn ? "Stock in" : "Stock out"; }
+    var tone = string.IsNullOrEmpty(Model.Reason) ? (Model.IsIn ? "in" : "out") : StockReasons.ToneOf(Model.Reason);
+}
+<span class="mv-badge t-@tone" title="@(string.IsNullOrEmpty(Model.Reason) ? "Recorded before reasons were kept" : null)">@label</span>
+@if (!string.IsNullOrEmpty(Model.Reference))
+{
+    <div>
+        @if (controller != null && id != null)
+        {
+            <a class="mv-ref" asp-controller="@controller" asp-action="Details" asp-route-id="@id" zx-return>@Model.Reference</a>
+        }
+        else
+        {
+            <span class="mv-ref">@Model.Reference</span>
+        }
+        @if (!string.IsNullOrEmpty(Model.SupplierName))
+        {
+            <span class="mv-ref text-muted fw-normal">· @Model.SupplierName</span>
+        }
+    </div>
+}

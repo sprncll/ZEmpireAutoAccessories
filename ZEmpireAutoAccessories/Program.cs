@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.DataProtection;
+﻿using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using QuestPDF.Infrastructure;
@@ -39,6 +39,9 @@ builder.Services.AddScoped<PriceBook>();
 
 // Each product's low-stock line - the one place it is decided. See ReorderLevels.
 builder.Services.AddScoped<ReorderLevels>();
+
+// Why each stock movement happened, costs, suppliers. See StockLedger.
+builder.Services.AddScoped<StockLedger>();
 
 builder.Services.AddDbContext<ApplicationDbContext>((services, options) =>
     options.UseSqlServer(

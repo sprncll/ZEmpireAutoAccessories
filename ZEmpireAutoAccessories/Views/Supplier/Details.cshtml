@@ -1,0 +1,120 @@
+@model ZEmpireAutoAccessories.Models.Supplier
+@using ZEmpireAutoAccessories.Models
+@using ZEmpireAutoAccessories.Controllers
+
+@{
+    ViewData["Title"] = Model.SupplierName;
+    var deliveries = ViewData["Deliveries"] as List<DeliveryController.DeliverySummary> ?? new();
+    var products = ViewData["Products"] as List<SupplierController.SupplierProduct> ?? new();
+    var success = TempData["Success"] as string;
+    var bought = deliveries.Sum(d => d.Total);
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/inventory.css" asp-append-version="true" />
+}
+
+<div class="zx-page-head">
+    <h1>@Model.SupplierName</h1>
+    <div>
+        <a class="btn btn-outline-secondary" asp-action="Edit" asp-route-id="@Model.SupplierID">Edit</a>
+        <a class="btn btn-outline-secondary" asp-controller="Inventory" asp-action="Movements" asp-route-supplierId="@Model.SupplierID"
+           asp-route-from="@(deliveries.LastOrDefault()?.Date.ToString("yyyy-MM-dd"))">Movements</a>
+        @if (Model.IsActive)
+        {
+            <a class="btn btn-zx" asp-controller="Delivery" asp-action="Create" asp-route-supplierId="@Model.SupplierID" zx-return>Receive delivery</a>
+        }
+    </div>
+</div>
+<p class="zx-page-sub">@(Model.IsActive ? "Supplier" : "Inactive supplier")@(Model.CreatedAt > DateTime.MinValue ? " · added " + Model.CreatedAt.ToString("MMM d, yyyy") : "")</p>
+
+<partial name="_InventoryNav" model="@("suppliers")" />
+
+@if (!string.IsNullOrEmpty(success))
+{
+    <div class="alert alert-success py-2 px-3">@success</div>
+}
+
+<div class="inv-hero">
+    <section class="inv-panel">
+        <h6>Contact</h6>
+        <dl class="inv-facts">
+            <dt>Person</dt><dd>@(Model.ContactPerson ?? "—")</dd>
+            <dt>Number</dt><dd>@if (Model.ContactNumber != null) { <a href="tel:@Model.ContactNumber">@Model.ContactNumber</a> } else { <text>—</text> }</dd>
+            <dt>Email</dt><dd>@if (Model.Email != null) { <a href="mailto:@Model.Email">@Model.Email</a> } else { <text>—</text> }</dd>
+            <dt>Address</dt><dd>@(Model.Address ?? "—")</dd>
+        </dl>
+        @if (!string.IsNullOrEmpty(Model.Notes))
+        {
+            <div class="small text-muted mt-3" style="white-space:pre-line">@Model.Notes</div>
+        }
+    </section>
+    <section class="inv-panel">
+        <h6>Bought</h6>
+        <div class="inv-big">@Money.Peso(bought)</div>
+        <div class="small text-muted mt-1">across @deliveries.Count deliver@(deliveries.Count == 1 ? "y" : "ies"), at the cost on each line</div>
+    </section>
+    <section class="inv-panel">
+        <h6>Last delivery</h6>
+        <div class="inv-big" style="font-size:26px">@(deliveries.FirstOrDefault()?.Date.ToString("MMM d, yyyy") ?? "None yet")</div>
+        <div class="small text-muted mt-1">@products.Count product@(products.Count == 1 ? "" : "s") supplied</div>
+    </section>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="zx-card mb-0">
+            <div class="px-3 pt-3 pb-2"><h6 class="mb-0 fw-bold">Deliveries</h6></div>
+            <div class="table-responsive">
+                <table class="table zx-table inv-table mb-0">
+                    <thead><tr><th>Delivery</th><th class="num">Lines</th><th class="num">Total</th></tr></thead>
+                    <tbody>
+                        @foreach (var d in deliveries)
+                        {
+                            <tr>
+                                <td>
+                                    <a asp-controller="Delivery" asp-action="Details" asp-route-id="@d.DeliveryID" class="prod-name">@d.Number</a>
+                                    <div class="prod-sub">@d.Date.ToString("MMM d, yyyy")@(d.ReferenceNo != null ? " · " + d.ReferenceNo : "")</div>
+                                </td>
+                                <td class="num">@d.Lines</td>
+                                <td class="num fw-semibold">@Money.Peso(d.Total)</td>
+                            </tr>
+                        }
+                        @if (!deliveries.Any())
+                        {
+                            <tr><td colspan="3" class="inv-empty">No deliveries from this supplier yet.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="zx-card mb-0">
+            <div class="px-3 pt-3 pb-2"><h6 class="mb-0 fw-bold">Products supplied</h6></div>
+            <div class="table-responsive">
+                <table class="table zx-table inv-table mb-0">
+                    <thead><tr><th>Product</th><th class="num">Received</th><th class="num">Last cost</th></tr></thead>
+                    <tbody>
+                        @foreach (var p in products)
+                        {
+                            var q = UnitOfMeasure.Split(p.Received, p.SoldByLength);
+                            <tr>
+                                <td>
+                                    <a asp-controller="Inventory" asp-action="Details" asp-route-id="@p.ProductID" class="prod-name">@p.ProductName</a>
+                                    <div class="prod-sub">last on @p.LastDate.ToString("MMM d, yyyy")</div>
+                                </td>
+                                <td class="num">@q.Value<span class="unit">@q.Unit</span></td>
+                                <td class="num">@(p.LastCost != null ? Money.Peso(p.LastCost.Value) + (p.SoldByLength ? " /m" : " /pc") : "—")</td>
+                            </tr>
+                        }
+                        @if (!products.Any())
+                        {
+                            <tr><td colspan="3" class="inv-empty">Nothing received yet.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

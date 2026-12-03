@@ -1,0 +1,98 @@
+@model ZEmpireAutoAccessories.Models.Delivery
+@using ZEmpireAutoAccessories.Models
+
+@{
+    ViewData["Title"] = Model.Number;
+    var lines = ViewData["Lines"] as List<StockMovementRow> ?? new();
+    var success = TempData["Success"] as string;
+    var total = lines.Sum(l => l.Value ?? 0);
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/inventory.css" asp-append-version="true" />
+}
+
+<div class="zx-page-head">
+    <h1>Delivery @Model.Number</h1>
+    <div class="no-print">
+        <button type="button" class="btn btn-outline-secondary" onclick="window.print()">Print</button>
+        <a class="btn btn-zx" asp-action="Create" asp-route-supplierId="@Model.SupplierID">Receive another</a>
+    </div>
+</div>
+<p class="zx-page-sub">Received @Model.DeliveryDate.ToString("dddd, MMMM d, yyyy") by @Model.User?.UserName</p>
+
+<partial name="_InventoryNav" model="@("deliveries")" />
+
+@if (!string.IsNullOrEmpty(success))
+{
+    <div class="alert alert-success py-2 px-3">@success</div>
+}
+
+<div class="inv-hero">
+    <section class="inv-panel">
+        <h6>Supplier</h6>
+        <div class="inv-big" style="font-size:24px">
+            @if (Model.Supplier != null)
+            {
+                <a asp-controller="Supplier" asp-action="Details" asp-route-id="@Model.SupplierID" class="text-reset text-decoration-none">@Model.Supplier.SupplierName</a>
+            }
+            else
+            {
+                <span class="text-muted">None</span>
+            }
+        </div>
+        <dl class="inv-facts mt-3">
+            <dt>DR / invoice</dt><dd>@(Model.ReferenceNo ?? "—")</dd>
+            @if (Model.Supplier?.ContactNumber != null)
+            {
+                <dt>Contact</dt><dd><a href="tel:@Model.Supplier.ContactNumber">@Model.Supplier.ContactNumber</a></dd>
+            }
+        </dl>
+    </section>
+    <section class="inv-panel">
+        <h6>Total cost</h6>
+        <div class="inv-big">@Money.Peso(total)</div>
+        <div class="small text-muted mt-1">@lines.Count product@(lines.Count == 1 ? "" : "s")@(lines.Any(l => l.UnitCost == null) ? " · some without a cost" : "")</div>
+    </section>
+    <section class="inv-panel">
+        <h6>Notes</h6>
+        <div style="white-space:pre-line">@(Model.Notes ?? "—")</div>
+    </section>
+</div>
+
+<div class="zx-card">
+    <div class="table-responsive">
+        <table class="table zx-table inv-table mb-0">
+            <thead>
+                <tr>
+                    <th>Product</th>
+                    <th class="num">Received</th>
+                    <th class="num">Unit cost</th>
+                    <th class="num">Line total</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var l in lines)
+                {
+                    var q = UnitOfMeasure.Split(l.Quantity, l.SoldByLength);
+                    <tr>
+                        <td>
+                            <a asp-controller="Inventory" asp-action="Details" asp-route-id="@l.ProductID" class="prod-name">@l.ProductName</a>
+                            <div class="prod-sub">@l.CategoryName</div>
+                        </td>
+                        <td class="num"><span class="qty-in">+@q.Value</span><span class="unit">@q.Unit</span></td>
+                        <td class="num">@(l.UnitCost != null ? Money.Peso(l.UnitCost.Value) + (l.SoldByLength ? " /m" : " /pc") : "—")</td>
+                        <td class="num fw-semibold">@(l.Value != null ? Money.Peso(l.Value.Value) : "—")</td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="3" class="text-end">Total</td>
+                    <td class="num">@Money.Peso(total)</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+<p class="small text-muted mt-2 no-print">To send something back, stock it out from the product with the reason <em>Returned to supplier</em>.</p>

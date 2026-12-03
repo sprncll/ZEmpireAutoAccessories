@@ -1,0 +1,95 @@
+@model List<ZEmpireAutoAccessories.Controllers.SupplierController.SupplierRow>
+@using ZEmpireAutoAccessories.Models
+
+@{
+    ViewData["Title"] = "Suppliers";
+    var search = ViewData["Search"] as string;
+    var inactive = ViewData["Inactive"] as bool? ?? false;
+    var inactiveCount = ViewData["InactiveCount"] as int? ?? 0;
+    var success = TempData["Success"] as string;
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/inventory.css" asp-append-version="true" />
+}
+
+<div class="zx-page-head">
+    <h1>Suppliers</h1>
+    <div>
+        <a class="btn btn-zx" asp-action="Create">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+            New supplier
+        </a>
+    </div>
+</div>
+
+<partial name="_InventoryNav" model="@("suppliers")" />
+
+@if (!string.IsNullOrEmpty(success))
+{
+    <div class="alert alert-success py-2 px-3">@success</div>
+}
+
+<form asp-action="Index" method="get" class="inv-toolbar">
+    @if (inactive) { <input type="hidden" name="inactive" value="true" /> }
+    <div class="inv-search">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
+        <input type="text" name="q" value="@search" class="form-control search-input" placeholder="Search supplier   /" autocomplete="off" data-live-noun="suppliers" />
+    </div>
+    <div class="inv-seg">
+        <a asp-action="Index" asp-route-q="@search" class="@(!inactive ? "is-on" : null)">Active</a>
+        <a asp-action="Index" asp-route-q="@search" asp-route-inactive="true" class="@(inactive ? "is-on" : null)">Include inactive<span class="seg-count">@inactiveCount</span></a>
+    </div>
+</form>
+
+<div class="zx-card">
+    <div class="table-responsive">
+        <table class="table zx-table inv-table mb-0">
+            <thead>
+                <tr>
+                    <th>Supplier</th>
+                    <th>Contact</th>
+                    <th class="num">Deliveries</th>
+                    <th class="num">Last delivery</th>
+                    <th class="num">Bought</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in Model)
+                {
+                    <tr>
+                        <td>
+                            <a asp-action="Details" asp-route-id="@r.Supplier.SupplierID" class="prod-name">@r.Supplier.SupplierName</a>
+                            @if (!r.Supplier.IsActive) { <span class="mv-badge t-muted ms-1">Inactive</span> }
+                            @if (!string.IsNullOrEmpty(r.Supplier.Address)) { <div class="prod-sub">@r.Supplier.Address</div> }
+                        </td>
+                        <td>
+                            @(r.Supplier.ContactPerson ?? "—")
+                            @if (!string.IsNullOrEmpty(r.Supplier.ContactNumber))
+                            {
+                                <div class="prod-sub"><a href="tel:@r.Supplier.ContactNumber" class="text-reset">@r.Supplier.ContactNumber</a></div>
+                            }
+                        </td>
+                        <td class="num">@r.Deliveries</td>
+                        <td class="num">@(r.LastDelivery?.ToString("MMM d, yyyy") ?? "—")</td>
+                        <td class="num fw-semibold">@(r.Bought > 0 ? Money.Peso(r.Bought) : "—")</td>
+                    </tr>
+                }
+                @if (!Model.Any())
+                {
+                    <tr>
+                        <td colspan="5" class="inv-empty">
+                            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
+                            <h5>@(string.IsNullOrEmpty(search) ? "No suppliers yet" : "No supplier matches")</h5>
+                            @if (string.IsNullOrEmpty(search))
+                            {
+                                <text>Add the people you buy film, coatings and accessories from, then pick them when you receive a delivery.</text>
+                            }
+                        </td>
+                    </tr>
+                }
+                <tr id="noMatch" hidden><td colspan="5" class="text-center text-muted py-4">No supplier matches what you typed.</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>

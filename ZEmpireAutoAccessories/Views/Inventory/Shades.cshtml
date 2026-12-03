@@ -1,4 +1,4 @@
-@model List<ZEmpireAutoAccessories.Models.ShadeStockProduct>
+﻿@model List<ZEmpireAutoAccessories.Models.ShadeStockProduct>
 @using ZEmpireAutoAccessories.Models
 
 @{
@@ -56,6 +56,11 @@
     worked out rather than counted &mdash; good enough to see what is running low,
     and only ever as accurate as the last count.
 </p>
+
+<partial name="_InventoryNav" model="@("shades")" />
+@section Styles {
+    <link rel="stylesheet" href="~/css/inventory.css" asp-append-version="true" />
+}
 
 @if (!string.IsNullOrEmpty(success))
 {

@@ -16,14 +16,17 @@ namespace ZEmpireAutoAccessories.Controllers
         private readonly IShadeStockService _shadeStock;
         private readonly ApplicationDbContext _context;
         private readonly ReorderLevels _reorder;
+        private readonly StockLedger _ledger;
 
         public InventoryController(
             IInventoryService inventoryService,
             IShadeStockService shadeStock,
             ApplicationDbContext context,
-            ReorderLevels reorder)
+            ReorderLevels reorder,
+            StockLedger ledger)
         {
             _reorder = reorder;
+            _ledger = ledger;
             _inventoryService = inventoryService;
             _shadeStock = shadeStock;
             _context = context;
@@ -46,16 +49,18 @@ namespace ZEmpireAutoAccessories.Controllers
             ViewData["Focus"] = focus;
 
             var stockLevels = await BuildRows();
-
-            // Each product is low against its own reorder level - see
-            // ReorderLevels. The row carries it, so the view needs no rule.
-            var levels = await _reorder.All();
-            foreach (var row in stockLevels)
-            {
-                row.ReorderLevel = ReorderLevels.Of(levels, row.ProductID);
-                row.HasOwnReorderLevel = levels.ContainsKey(row.ProductID);
-            }
             ViewData["CanSetReorder"] = await _reorder.Available();
+            ViewData["LedgerReady"] = await _ledger.Available();
+
+            // The tiles across the top: what the shelf is worth and what
+            // needs ordering, over everything rather than what is filtered.
+            ViewData["StockValue"] = stockLevels.Sum(r => r.Value ?? 0);
+            ViewData["Uncosted"] = stockLevels.Count(r => r.UnitCost == null && r.StockOnHand > 0);
+            ViewData["ToOrder"] = stockLevels.Count(r => r.SuggestedOrder > 0);
+            ViewData["ToOrderValue"] = stockLevels.Sum(r =>
+                r.UnitCost * (r.SoldByLength ? r.SuggestedOrder / 100m : r.SuggestedOrder) ?? 0);
+            var today = PhTime.Now.Date;
+            ViewData["MovedToday"] = await _context.InventoryTransactions.CountAsync(t => t.TransactionDate >= today);
 
             // Counts come off the whole list, before any filtering, so the
             // tabs still say how much needs attention while you are looking
@@ -98,6 +103,26 @@ namespace ZEmpireAutoAccessories.Controllers
         /// </summary>
         private async Task<List<InventoryRow>> BuildRows()
         {
+            var rows = await BuildBareRows();
+
+            // Each product is low against its own reorder level - see
+            // ReorderLevels - valued at its own cost, and paced by its own
+            // use. The row carries all three, so the views need no rules.
+            var levels = await _reorder.All();
+            var costs = await _ledger.Costs();
+            var use = await _ledger.DailyUse();
+            foreach (var row in rows)
+            {
+                row.ReorderLevel = ReorderLevels.Of(levels, row.ProductID);
+                row.HasOwnReorderLevel = levels.ContainsKey(row.ProductID);
+                row.UnitCost = costs.TryGetValue(row.ProductID, out var c) ? c : null;
+                row.DailyUse = use.TryGetValue(row.ProductID, out var u) ? u : 0;
+            }
+            return rows;
+        }
+
+        private async Task<List<InventoryRow>> BuildBareRows()
+        {
             var levels = await _inventoryService.GetStockLevels();
 
             var products = await _context.Products
@@ -135,7 +160,7 @@ namespace ZEmpireAutoAccessories.Controllers
         // unit). Blank puts it back on the default.
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> SetReorderLevel(int productId, string? level, string? status, string? q)
+        public async Task<IActionResult> SetReorderLevel(int productId, string? level, string? status, string? q, string? returnTo = "index")
         {
             var name = await NameOf(productId);
             var roll = (await _inventoryService.SoldByLength(new[] { productId })).Count > 0;
@@ -150,7 +175,7 @@ namespace ZEmpireAutoAccessories.Controllers
                     TempData["InventoryError"] = roll
                         ? $"The reorder level for {name} is a length in metres, 0 or more."
                         : $"The reorder level for {name} is a whole number of pieces, 0 or more.";
-                    return Back(productId, "index", status, q);
+                    return Back(productId, returnTo, status, q);
                 }
                 stored = roll ? UnitOfMeasure.ToBase(typed, UnitOfMeasure.Meter) : typed;
             }
@@ -159,44 +184,116 @@ namespace ZEmpireAutoAccessories.Controllers
             {
                 TempData["InventoryError"] =
                     "Reorder levels can't be saved yet: run Database/AddReorderLevels.sql on this database first.";
-                return Back(productId, "index", status, q);
+                return Back(productId, returnTo, status, q);
             }
 
             TempData["Success"] = stored == null
                 ? $"{name} is back on the default reorder level of {ReorderLevels.Default:0}."
                 : $"{name} now counts as low at {(roll ? UnitOfMeasure.FromBase(stored.Value, UnitOfMeasure.Meter).ToString("0.##") + " m" : stored.Value.ToString("0") + " pcs")} or less.";
-            return Back(productId, "index", status, q);
+            return Back(productId, returnTo, status, q);
         }
 
-        // id = ProductID
+        // GET: Inventory/Details/5 - one product: what is left, what it is
+        // worth, how fast it goes, and every movement with the balance after.
         public async Task<IActionResult> Details(int? id)
         {
             if (id == null)
                 return NotFound();
 
-            var product = await _inventoryService.GetProduct(id.Value);
+            var product = await _context.Products.AsNoTracking()
+                .Include(p => p.Category)
+                .FirstOrDefaultAsync(p => p.ProductID == id.Value);
             if (product == null)
                 return NotFound();
 
-            ViewData["StockOnHand"] = await _inventoryService.GetStockOnHand(id.Value);
-            ViewData["Transactions"] = await _inventoryService.GetTransactions(id.Value);
-            ViewData["SoldByLength"] =
-                (await _inventoryService.SoldByLength(new[] { id.Value })).Count > 0;
+            var row = (await BuildRows()).FirstOrDefault(r => r.ProductID == id.Value)
+                      ?? new InventoryRow
+                      {
+                          ProductID = product.ProductID,
+                          ProductName = product.ProductName,
+                          CategoryName = ProductCategories.Canonical(product.Category?.CategoryName),
+                          SoldByLength = (await _inventoryService.SoldByLength(new[] { product.ProductID })).Count > 0
+                      };
+
+            ViewData["Row"] = row;
+            ViewData["History"] = await _ledger.History(id.Value);
+            ViewData["LedgerReady"] = await _ledger.Available();
+            ViewData["CanSetReorder"] = await _reorder.Available();
+            ViewData["LastSupplier"] = (await _ledger.LastSuppliers()).TryGetValue(id.Value, out var last)
+                ? last.SupplierName + " · " + last.Date.ToString("MMM d, yyyy")
+                : null;
 
             return View(product);
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> StockIn(
-            int productId, decimal quantity, string? unit, string? returnTo, string? status, string? q)
+        public Task<IActionResult> StockIn(
+            int productId, decimal quantity, string? unit, string? reason, string? note, string? unitCost,
+            string? returnTo, string? status, string? q) =>
+            Move("IN", productId, quantity, unit, reason, note, unitCost, returnTo, status, q);
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public Task<IActionResult> StockOut(
+            int productId, decimal quantity, string? unit, string? reason, string? note,
+            string? returnTo, string? status, string? q) =>
+            Move("OUT", productId, quantity, unit, reason, note, null, returnTo, status, q);
+
+        // POST: Inventory/Record - the product page's form, which picks the
+        // direction with a switch rather than with two buttons.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public Task<IActionResult> Record(
+            int productId, string? direction, decimal quantity, string? unit, string? reason, string? note, string? unitCost) =>
+            Move(direction == "OUT" ? "OUT" : "IN", productId, quantity, unit, reason, note,
+                direction == "OUT" ? null : unitCost, null, null, null);
+
+        /// <summary>
+        /// A movement typed by hand, with why. A reason that can't be picked
+        /// for this direction - "Delivery" on a stock-out, or a document's
+        /// own reason like "Used on job" that only a job order writes - is
+        /// recorded as Other rather than refused: the stock still moved.
+        /// </summary>
+        private async Task<IActionResult> Move(
+            string direction, int productId, decimal quantity, string? unit, string? reason, string? note,
+            string? unitCost, string? returnTo, string? status, string? q)
         {
+            var name = await NameOf(productId);
+            var roll = (await _inventoryService.SoldByLength(new[] { productId })).Count > 0;
+
+            if (!StockReasons.CanPick(reason, direction))
+                reason = StockReasons.Other;
+
+            decimal? cost = null;
+            if (direction == "IN" && !string.IsNullOrWhiteSpace(unitCost))
+            {
+                if (!TryMoney(unitCost, out var parsed))
+                {
+                    TempData["InventoryError"] = $"The unit cost for {name} should be an amount in pesos, 0 or more.";
+                    return Back(productId, returnTo, status, q);
+                }
+                cost = parsed;
+            }
+
             try
             {
-                await _inventoryService.StockIn(productId, quantity, CurrentUserId, unit);
-                TempData["Success"] = $"Stocked in {quantity:N2} {unit ?? "pcs"} of {await NameOf(productId)}.";
+                var tag = new StockTag(reason!, Note: note, UnitCost: cost);
+                if (direction == "IN")
+                    await _inventoryService.StockIn(productId, quantity, CurrentUserId, unit, tag);
+                else
+                    await _inventoryService.StockOut(productId, quantity, CurrentUserId, unit, tag);
+
+                // A delivery's cost is the product's cost from now on.
+                if (cost != null)
+                    await _ledger.SetCost(productId, cost);
+
+                var amount = $"{quantity:0.##} {(roll ? unit ?? "cm" : quantity == 1 ? "pc" : "pcs")}";
+                TempData["Success"] = direction == "IN"
+                    ? $"Stocked in {amount} of {name} ({StockReasons.LabelOf(reason).ToLowerInvariant()})."
+                    : $"Stocked out {amount} of {name} ({StockReasons.LabelOf(reason).ToLowerInvariant()}).";
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException)
             {
                 TempData["InventoryError"] = ex.Message;
             }
@@ -204,22 +301,164 @@ namespace ZEmpireAutoAccessories.Controllers
             return Back(productId, returnTo, status, q);
         }
 
+        // POST: Inventory/SetCost - what one piece (or one metre of film)
+        // costs the shop. Blank clears it.
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> StockOut(
-            int productId, decimal quantity, string? unit, string? returnTo, string? status, string? q)
+        public async Task<IActionResult> SetCost(int productId, string? unitCost, string? returnTo, string? status, string? q)
         {
-            try
+            var name = await NameOf(productId);
+            decimal? cost = null;
+            if (!string.IsNullOrWhiteSpace(unitCost))
             {
-                await _inventoryService.StockOut(productId, quantity, CurrentUserId, unit);
-                TempData["Success"] = $"Stocked out {quantity:N2} {unit ?? "pcs"} of {await NameOf(productId)}.";
-            }
-            catch (Exception ex)
-            {
-                TempData["InventoryError"] = ex.Message;
+                if (!TryMoney(unitCost, out var parsed))
+                {
+                    TempData["InventoryError"] = $"The unit cost for {name} should be an amount in pesos, 0 or more.";
+                    return Back(productId, returnTo, status, q);
+                }
+                cost = parsed;
             }
 
+            if (!await _ledger.SetCost(productId, cost))
+            {
+                TempData["InventoryError"] = "Costs can't be saved yet: run Database/AddStockLedger.sql on this database first.";
+                return Back(productId, returnTo, status, q);
+            }
+
+            TempData["Success"] = cost == null
+                ? $"Cleared the unit cost of {name}."
+                : $"{name} now costs {Money.Peso(cost.Value)} a {((await _inventoryService.SoldByLength(new[] { productId })).Count > 0 ? "metre" : "piece")}.";
             return Back(productId, returnTo, status, q);
+        }
+
+        // GET: Inventory/Movements - every movement of every product, why it
+        // happened and what it was worth, narrowed however is needed.
+        public async Task<IActionResult> Movements(
+            DateTime? from, DateTime? to, string? dir, string? reason, string? q,
+            int? productId, int? supplierId, int? page, string? export)
+        {
+            // A month back by default: the screen opens on what is recent,
+            // not on five years of ledger.
+            var today = PhTime.Now.Date;
+            from ??= today.AddDays(-30);
+            to ??= today;
+            if (to < from) (from, to) = (to, from);
+
+            var filter = new MovementFilter
+            {
+                From = from, To = to,
+                Direction = dir is "IN" or "OUT" ? dir : null,
+                Reason = string.IsNullOrWhiteSpace(reason) ? null : reason,
+                Search = q, ProductId = productId, SupplierId = supplierId
+            };
+
+            var rows = await _ledger.Movements(filter);
+
+            if (export == "csv")
+                return Csv(rows, from.Value, to.Value);
+
+            ViewData["From"] = from.Value;
+            ViewData["To"] = to.Value;
+            ViewData["Dir"] = filter.Direction;
+            ViewData["Reason"] = filter.Reason;
+            ViewData["Search"] = q;
+            ViewData["ProductId"] = productId;
+            ViewData["SupplierId"] = supplierId;
+            ViewData["LedgerReady"] = await _ledger.Available();
+
+            ViewData["InCount"] = rows.Count(r => r.IsIn);
+            ViewData["OutCount"] = rows.Count(r => !r.IsIn);
+            ViewData["InValue"] = rows.Where(r => r.IsIn).Sum(r => r.Value ?? 0);
+            ViewData["OutValue"] = rows.Where(r => !r.IsIn).Sum(r => r.Value ?? 0);
+            ViewData["LossValue"] = rows.Where(r => r.Reason == StockReasons.Damaged).Sum(r => r.Value ?? 0);
+            ViewData["UsedValue"] = rows.Where(r => r.Reason is StockReasons.UsedOnJob or StockReasons.Sold).Sum(r => r.Value ?? 0);
+            ViewData["ProductName"] = productId != null ? await NameOf(productId.Value) : null;
+            ViewData["SupplierName"] = supplierId != null && await _ledger.Available()
+                ? await _context.Suppliers.Where(s => s.SupplierID == supplierId).Select(s => s.SupplierName).FirstOrDefaultAsync()
+                : null;
+
+            return View(rows.ToPage(page, ViewData));
+        }
+
+        private FileContentResult Csv(List<StockMovementRow> rows, DateTime from, DateTime to)
+        {
+            static string Cell(object? v)
+            {
+                var text = Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                // A cell that starts like a formula is read as one by Excel.
+                // A negative quantity is a number, not a formula.
+                if (text.Length > 0 && "=+-@".Contains(text[0])
+                    && !decimal.TryParse(text, System.Globalization.NumberStyles.Number,
+                        System.Globalization.CultureInfo.InvariantCulture, out _))
+                    text = "'" + text;
+                return text.IndexOfAny(new[] { ',', '"', '\n', '\r' }) >= 0
+                    ? "\"" + text.Replace("\"", "\"\"") + "\""
+                    : text;
+            }
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("Date,Product,Category,Direction,Reason,Quantity,Unit,Unit cost,Value,Reference,Supplier,Note,Recorded by");
+            foreach (var r in rows)
+            {
+                var qty = r.SoldByLength ? r.Quantity / 100m : r.Quantity;
+                sb.AppendLine(string.Join(",", new object?[]
+                {
+                    r.Date.ToString("yyyy-MM-dd HH:mm"), r.ProductName, r.CategoryName,
+                    r.IsIn ? "IN" : "OUT", StockReasons.LabelOf(r.Reason),
+                    (r.IsIn ? qty : -qty).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
+                    r.SoldByLength ? "m" : "pcs",
+                    r.UnitCost?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                    r.Value?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                    r.Reference, r.SupplierName, r.Note, r.User
+                }.Select(Cell)));
+            }
+
+            // With a BOM so Excel opens it as UTF-8 and the peso sign and
+            // accented names come through.
+            var bytes = System.Text.Encoding.UTF8.GetPreamble()
+                .Concat(System.Text.Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
+            return File(bytes, "text/csv", $"stock-movements-{from:yyyyMMdd}-{to:yyyyMMdd}.csv");
+        }
+
+        // GET: Inventory/Reorder - what to order, from whom, and roughly what
+        // it will cost: everything at or under its reorder level, with an
+        // amount that covers the next month at the pace it has been going.
+        public async Task<IActionResult> Reorder()
+        {
+            var rows = await BuildRows();
+            var last = await _ledger.LastSuppliers();
+
+            var list = rows
+                .Where(r => r.SuggestedOrder > 0)
+                .Select(r =>
+                {
+                    var hasLast = last.TryGetValue(r.ProductID, out var l);
+                    return new ReorderSuggestion
+                    {
+                        ProductID = r.ProductID,
+                        ProductName = r.ProductName,
+                        CategoryName = r.CategoryName,
+                        SoldByLength = r.SoldByLength,
+                        StockOnHand = r.StockOnHand,
+                        ReorderLevel = r.ReorderLevel,
+                        DailyUse = r.DailyUse,
+                        DaysLeft = r.DaysLeft,
+                        SuggestedOrder = r.SuggestedOrder,
+                        UnitCost = r.UnitCost,
+                        LastSupplierID = hasLast ? l.SupplierID : null,
+                        LastSupplierName = hasLast ? l.SupplierName : null,
+                        LastDelivered = hasLast ? l.Date : null
+                    };
+                })
+                .OrderBy(r => r.LastSupplierName == null)
+                .ThenBy(r => r.LastSupplierName)
+                .ThenBy(r => r.StockOnHand > 0)
+                .ThenBy(r => r.DaysLeft ?? decimal.MaxValue)
+                .ThenBy(r => r.ProductName)
+                .ToList();
+
+            ViewData["LedgerReady"] = await _ledger.Available();
+            return View(list);
         }
 
         /// <summary>
@@ -236,6 +475,12 @@ namespace ZEmpireAutoAccessories.Controllers
                 // work.
                 ? RedirectToAction(nameof(Index), new { status, q, focus = productId })
                 : RedirectToAction(nameof(Details), new { id = productId });
+
+        internal static bool TryMoney(string text, out decimal value) =>
+            decimal.TryParse(text.Trim().Replace(",", "").TrimStart('₱').Trim(),
+                System.Globalization.NumberStyles.Number,
+                System.Globalization.CultureInfo.InvariantCulture, out value)
+            && value >= 0 && value <= 100_000_000;
 
         /// <summary>Product name for the confirmation message.</summary>
         private async Task<string> NameOf(int productId) =>
