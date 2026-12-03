@@ -10,8 +10,8 @@ namespace ZEmpireAutoAccessories.Services.Interfaces
 
         Task<CollectedTotal> GetMonthlySales();
 
-        /// <summary>Products at or below the given stock-on-hand threshold.</summary>
-        Task<List<VwStockOnHand>> GetLowStock(decimal threshold = 5);
+        /// <summary>Products at or below their own reorder level (see ReorderLevels), out of stock included.</summary>
+        Task<List<VwStockOnHand>> GetLowStock();
 
         Task<List<Sale>> GetRecentSales(int count = 10);
     }

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using ZEmpireAutoAccessories.Authorization;
 using ZEmpireAutoAccessories.Data;
 using ZEmpireAutoAccessories.Models;
+using ZEmpireAutoAccessories.Services;
 using ZEmpireAutoAccessories.Services.Interfaces;
 
 namespace ZEmpireAutoAccessories.Controllers
@@ -35,13 +36,15 @@ namespace ZEmpireAutoAccessories.Controllers
         private readonly ApplicationDbContext _context;
         private readonly IInventoryService _inventoryService;
 
-        // Matches the threshold the Inventory list filters on.
-        private const decimal LowStockThreshold = 5;
+
+        private readonly ReorderLevels _reorder;
 
         public InventoryCheckController(
             ApplicationDbContext context,
-            IInventoryService inventoryService)
+            IInventoryService inventoryService,
+            ReorderLevels reorder)
         {
+            _reorder = reorder;
             _context = context;
             _inventoryService = inventoryService;
         }
@@ -86,6 +89,7 @@ namespace ZEmpireAutoAccessories.Controllers
 
             var counted = new List<InventoryCheckDetail>();
             var roll = await _inventoryService.SoldByLength(productId);
+            var levels = await _reorder.All();
 
             for (var i = 0; i < productId.Count; i++)
             {
@@ -127,7 +131,7 @@ namespace ZEmpireAutoAccessories.Controllers
                     // CK on inv.InventoryCheckDetail allows Piece or Roll only,
                     // so the measured unit lives in the figure, not the label.
                     Unit = byLength || typedUnit == "Roll" ? "Roll" : "Piece",
-                    StockLevel = LevelFor(counting)
+                    StockLevel = LevelFor(counting, ReorderLevels.Of(levels, productId[i]))
                 });
             }
 
@@ -427,11 +431,11 @@ namespace ZEmpireAutoAccessories.Controllers
         }
 
         // CK on inv.InventoryCheckDetail allows Normal, Low or Critical only.
-        // The threshold is a piece count; for roll goods it reads as
-        // centimetres, so only the Critical (nothing left) case is meaningful.
-        private static string LevelFor(decimal physical) =>
+        // Low is the product's own reorder level, in its stock unit - pieces,
+        // or centimetres for roll goods - the same line the Inventory list draws.
+        private static string LevelFor(decimal physical, decimal reorderLevel) =>
             physical <= 0 ? "Critical"
-            : physical <= LowStockThreshold ? "Low"
+            : physical <= reorderLevel ? "Low"
             : "Normal";
 
         private string CurrentUserId =>

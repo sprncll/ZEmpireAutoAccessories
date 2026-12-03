@@ -35,6 +35,12 @@ namespace ZEmpireAutoAccessories.Models
         public string CategoryName { get; set; } = string.Empty;
         public decimal StockOnHand { get; set; }
         public bool SoldByLength { get; set; }
+
+        /// <summary>Low at or below this, in the stock unit. See ReorderLevels.</summary>
+        public decimal ReorderLevel { get; set; } = Services.ReorderLevels.Default;
+
+        /// <summary>False while the product is on the default level.</summary>
+        public bool HasOwnReorderLevel { get; set; }
     }
 
     /// <summary>One row of a stock count sheet: what the system holds, ready for a shelf figure.</summary>

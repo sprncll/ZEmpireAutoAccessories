@@ -74,12 +74,18 @@ namespace ZEmpireAutoAccessories.Services
             };
         }
 
-        public async Task<List<VwStockOnHand>> GetLowStock(decimal threshold = 5)
+        public async Task<List<VwStockOnHand>> GetLowStock()
         {
-            return await _context.StockOnHand
-                .Where(s => (s.StockOnHand ?? 0) <= threshold)
+            // Each product against its own level, so the line is drawn in
+            // memory: the catalogue is small, and the view knows nothing of
+            // reorder levels.
+            var levels = await new ReorderLevels(_context, _schema).All();
+            var stock = await _context.StockOnHand.AsNoTracking().ToListAsync();
+
+            return stock
+                .Where(s => (s.StockOnHand ?? 0) <= ReorderLevels.Of(levels, s.ProductID))
                 .OrderBy(s => s.StockOnHand)
-                .ToListAsync();
+                .ToList();
         }
 
         public async Task<List<Sale>> GetRecentSales(int count = 10)

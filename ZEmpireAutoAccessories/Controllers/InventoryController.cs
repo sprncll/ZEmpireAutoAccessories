@@ -4,6 +4,7 @@ using ZEmpireAutoAccessories.Authorization;
 using ZEmpireAutoAccessories.Models;
 using ZEmpireAutoAccessories.Data;
 using Microsoft.EntityFrameworkCore;
+using ZEmpireAutoAccessories.Services;
 using ZEmpireAutoAccessories.Services.Interfaces;
 
 namespace ZEmpireAutoAccessories.Controllers
@@ -14,12 +15,15 @@ namespace ZEmpireAutoAccessories.Controllers
         private readonly IInventoryService _inventoryService;
         private readonly IShadeStockService _shadeStock;
         private readonly ApplicationDbContext _context;
+        private readonly ReorderLevels _reorder;
 
         public InventoryController(
             IInventoryService inventoryService,
             IShadeStockService shadeStock,
-            ApplicationDbContext context)
+            ApplicationDbContext context,
+            ReorderLevels reorder)
         {
+            _reorder = reorder;
             _inventoryService = inventoryService;
             _shadeStock = shadeStock;
             _context = context;
@@ -43,16 +47,23 @@ namespace ZEmpireAutoAccessories.Controllers
 
             var stockLevels = await BuildRows();
 
-            const decimal lowStockThreshold = 5;
+            // Each product is low against its own reorder level - see
+            // ReorderLevels. The row carries it, so the view needs no rule.
+            var levels = await _reorder.All();
+            foreach (var row in stockLevels)
+            {
+                row.ReorderLevel = ReorderLevels.Of(levels, row.ProductID);
+                row.HasOwnReorderLevel = levels.ContainsKey(row.ProductID);
+            }
+            ViewData["CanSetReorder"] = await _reorder.Available();
 
             // Counts come off the whole list, before any filtering, so the
             // tabs still say how much needs attention while you are looking
             // at one of them.
             ViewData["CountAll"] = stockLevels.Count;
             ViewData["CountOut"] = stockLevels.Count(s => s.StockOnHand <= 0);
-            ViewData["CountLow"] = stockLevels.Count(s =>
-                s.StockOnHand > 0 && s.StockOnHand <= lowStockThreshold);
-            ViewData["CountIn"] = stockLevels.Count(s => s.StockOnHand > lowStockThreshold);
+            ViewData["CountLow"] = stockLevels.Count(s => ReorderLevels.IsLow(s.StockOnHand, s.ReorderLevel));
+            ViewData["CountIn"] = stockLevels.Count(s => s.StockOnHand > s.ReorderLevel);
 
             if (!string.IsNullOrWhiteSpace(q))
             {
@@ -67,8 +78,8 @@ namespace ZEmpireAutoAccessories.Controllers
                 stockLevels = status switch
                 {
                     "OutOfStock" => stockLevels.Where(s => s.StockOnHand <= 0).ToList(),
-                    "LowStock" => stockLevels.Where(s => s.StockOnHand > 0 && s.StockOnHand <= lowStockThreshold).ToList(),
-                    "InStock" => stockLevels.Where(s => s.StockOnHand > lowStockThreshold).ToList(),
+                    "LowStock" => stockLevels.Where(s => ReorderLevels.IsLow(s.StockOnHand, s.ReorderLevel)).ToList(),
+                    "InStock" => stockLevels.Where(s => s.StockOnHand > s.ReorderLevel).ToList(),
                     _ => stockLevels
                 };
             }
@@ -115,6 +126,46 @@ namespace ZEmpireAutoAccessories.Controllers
                 .OrderBy(r => r.CategoryName)
                 .ThenBy(r => r.ProductName)
                 .ToList();
+        }
+
+        // POST: Inventory/SetReorderLevel
+        //
+        // Where this product counts as running low. Typed in pieces, or in
+        // metres for film sold by length (kept in centimetres, the stock
+        // unit). Blank puts it back on the default.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetReorderLevel(int productId, string? level, string? status, string? q)
+        {
+            var name = await NameOf(productId);
+            var roll = (await _inventoryService.SoldByLength(new[] { productId })).Count > 0;
+
+            decimal? stored = null;
+            if (!string.IsNullOrWhiteSpace(level))
+            {
+                if (!decimal.TryParse(level.Trim(), System.Globalization.NumberStyles.Number,
+                        System.Globalization.CultureInfo.InvariantCulture, out var typed)
+                    || typed < 0 || typed > 100000 || (!roll && typed != decimal.Truncate(typed)))
+                {
+                    TempData["InventoryError"] = roll
+                        ? $"The reorder level for {name} is a length in metres, 0 or more."
+                        : $"The reorder level for {name} is a whole number of pieces, 0 or more.";
+                    return Back(productId, "index", status, q);
+                }
+                stored = roll ? UnitOfMeasure.ToBase(typed, UnitOfMeasure.Meter) : typed;
+            }
+
+            if (!await _reorder.Set(productId, stored))
+            {
+                TempData["InventoryError"] =
+                    "Reorder levels can't be saved yet: run Database/AddReorderLevels.sql on this database first.";
+                return Back(productId, "index", status, q);
+            }
+
+            TempData["Success"] = stored == null
+                ? $"{name} is back on the default reorder level of {ReorderLevels.Default:0}."
+                : $"{name} now counts as low at {(roll ? UnitOfMeasure.FromBase(stored.Value, UnitOfMeasure.Meter).ToString("0.##") + " m" : stored.Value.ToString("0") + " pcs")} or less.";
+            return Back(productId, "index", status, q);
         }
 
         // id = ProductID

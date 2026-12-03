@@ -15,11 +15,15 @@ namespace ZEmpireAutoAccessories.Controllers
         private readonly IReportService _reportService;
         private readonly ICashieringService _cashieringService;
 
+        private readonly ReorderLevels _reorder;
+
         public ReportController(
             ApplicationDbContext context,
             IReportService reportService,
-            ICashieringService cashieringService)
+            ICashieringService cashieringService,
+            ReorderLevels reorder)
         {
+            _reorder = reorder;
             _context = context;
             _reportService = reportService;
             _cashieringService = cashieringService;
@@ -32,6 +36,7 @@ namespace ZEmpireAutoAccessories.Controllers
             ViewData["WeeklySales"] = await _reportService.GetWeeklySales();
             ViewData["MonthlySales"] = await _reportService.GetMonthlySales();
             ViewData["LowStock"] = await _reportService.GetLowStock();
+            ViewData["ReorderLevels"] = await _reorder.All();
             ViewData["RecentSales"] = await _reportService.GetRecentSales();
 
             return View();

@@ -21,6 +21,7 @@ namespace ZEmpireAutoAccessories.Services
     {
         public const string Payments = "sales.ServiceInvoicePayment";
         public const string ActivityLog = "sec.ActivityLog";
+        public const string ReorderLevels = "inv.ProductReorderLevel";
 
         private static readonly TimeSpan Remember = TimeSpan.FromMinutes(2);
 

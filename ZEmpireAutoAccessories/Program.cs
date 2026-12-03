@@ -37,6 +37,9 @@ builder.Services.AddScoped<ActivityFeed>();
 // What a line costs - the one place that says so. See PriceBook.
 builder.Services.AddScoped<PriceBook>();
 
+// Each product's low-stock line - the one place it is decided. See ReorderLevels.
+builder.Services.AddScoped<ReorderLevels>();
+
 builder.Services.AddDbContext<ApplicationDbContext>((services, options) =>
     options.UseSqlServer(
             builder.Configuration.GetConnectionString("DefaultConnection"))

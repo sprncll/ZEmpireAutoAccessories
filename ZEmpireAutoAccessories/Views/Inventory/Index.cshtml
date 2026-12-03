@@ -2,7 +2,7 @@
 
 @{
     ViewData["Title"] = "Inventory";
-    const decimal lowStockThreshold = 5;
+    var canSetReorder = ViewData["CanSetReorder"] as bool? ?? false;
     var currentStatus = ViewData["Status"] as string;
     var search = ViewData["Search"] as string;
 
@@ -146,6 +146,7 @@
        which is what the rules at the bottom of this file exist to prevent. */
     @@media (min-width: 576px) {
         .onhand-col { width: 120px; }
+        .reorder-col { width: 150px; }
         .status-col { width: 130px; }
         .move-col { width: 330px; }
     }
@@ -155,6 +156,13 @@
     .onhand-value.is-zero { color: #b91c1c; }
     .onhand-unit { color: #98a0ad; font-size: 12px; margin-left: 3px; display: inline-block; min-width: 24px; text-align: left; }
     .move-form .btn { padding:4px 10px; font-weight:600; min-width:46px; }
+
+    /* Reorder at: the product's own low-stock line, typed in place. A
+       product on the default shows it as a grey placeholder. */
+    .reorder-col { white-space: nowrap; }
+    .reorder-edit .qty-box { width: 64px; }
+    .reorder-edit .qty-box::placeholder { color: #98a0ad; }
+    .reorder-unit { color: #98a0ad; font-size: 12px; }
 
     .list-meta { display:flex; justify-content:space-between; align-items:baseline; gap:12px;
                  flex-wrap:wrap; font-size:12.5px; color:#7b8290; margin:0 2px 8px; }
@@ -194,7 +202,7 @@
         /* The stock figure and the filter tabs already say whether a product
            is low or out, so the badge column earns its space back for the
            In/Out buttons. */
-        .status-col { display:none; }
+        .status-col, .reorder-col { display:none; }
         .cat-row td { font-size:10.5px; }
         .cat-measure { display:none; }
         /* The figure needs room for "366.32 m" and no more; what it gives
@@ -294,6 +302,7 @@
             <tr>
                 <th>Product</th>
                 <th class="onhand-col">On Hand</th>
+                <th class="reorder-col" title="Counts as Low Stock at or below this">Reorder at</th>
                 <th class="status-col">Status</th>
                 <th class="move-col text-end pe-3">Move Stock</th>
             </tr>
@@ -312,7 +321,7 @@
                 {
                     currentCategory = item.CategoryName;
                     <tr class="cat-row" data-cat="@currentCategory">
-                        <td colspan="4">
+                        <td colspan="5">
                             @currentCategory
                             <span class="cat-measure">@(roll ? "measured by length" : "counted in pieces")</span>
                         </td>
@@ -325,12 +334,42 @@
                         <span class="onhand-value @(stock <= 0 ? "is-zero" : "")">@figure.Value</span>
                         <span class="onhand-unit">@figure.Unit</span>
                     </td>
+                    <td class="reorder-col">
+                        @{
+                            var levelShown = roll
+                                ? ZEmpireAutoAccessories.Models.UnitOfMeasure.FromBase(item.ReorderLevel, ZEmpireAutoAccessories.Models.UnitOfMeasure.Meter).ToString("0.##")
+                                : item.ReorderLevel.ToString("0");
+                        }
+                        @if (canSetReorder)
+                        {
+                            @* Blank goes back to the default; the placeholder says what that is. *@
+                            <form asp-action="SetReorderLevel" method="post" class="qty-edit reorder-edit">
+                                <input type="hidden" name="productId" value="@item.ProductID" />
+                                <input type="hidden" name="status" value="@currentStatus" />
+                                <input type="hidden" name="q" value="@search" />
+                                <input type="text" inputmode="decimal" name="level" class="form-control form-control-sm qty-box"
+                                       value="@(item.HasOwnReorderLevel ? levelShown : "")" placeholder="@levelShown"
+                                       aria-label="Reorder level for @item.ProductName"
+                                       title="@(item.HasOwnReorderLevel ? "Set for this product. Clear it to use the default." : "Default. Type a figure to set this product's own.")"
+                                       oninput="this.form.classList.toggle('dirty', this.value !== this.defaultValue)"
+                                       onkeydown="if (event.key === 'Escape') { this.value = this.defaultValue; this.form.classList.remove('dirty'); this.blur(); }" />
+                                <span class="reorder-unit">@(roll ? "m" : "pcs")</span>
+                                <button type="submit" class="qty-save" title="Save reorder level" aria-label="Save reorder level">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                                </button>
+                            </form>
+                        }
+                        else
+                        {
+                            <span class="text-muted" title="Run Database/AddReorderLevels.sql to set a level per product">@levelShown @(roll ? "m" : "pcs")</span>
+                        }
+                    </td>
                     <td class="status-col">
                         @if (stock <= 0)
                         {
                             <span class="badge badge-out">Out of Stock</span>
                         }
-                        else if (stock <= lowStockThreshold)
+                        else if (stock <= item.ReorderLevel)
                         {
                             <span class="badge badge-low">Low Stock</span>
                         }
@@ -403,7 +442,7 @@
             @if (!Model.Any())
             {
                 <tr>
-                    <td colspan="4" class="text-center text-muted py-4">
+                    <td colspan="5" class="text-center text-muted py-4">
                         @(string.IsNullOrEmpty(search) ? "No products yet." : $"No product matches \"{search}\".")
                     </td>
                 </tr>
@@ -411,7 +450,7 @@
             @* The same thing said when the filter in the page empties the
                list, which the server never hears about. *@
             <tr id="noMatch" hidden>
-                <td colspan="4" class="text-center text-muted py-4">No product matches what you typed.</td>
+                <td colspan="5" class="text-center text-muted py-4">No product matches what you typed.</td>
             </tr>
         </tbody>
     </table>

@@ -71,6 +71,10 @@ namespace ZEmpireAutoAccessories.Data
         // SchemaStatus has confirmed it exists - see ActivityRecorder.
         public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
 
+        // Created by Database/AddReorderLevels.sql. Read only after
+        // SchemaStatus has confirmed it exists - see ReorderLevels.
+        public DbSet<ProductReorderLevel> ProductReorderLevels => Set<ProductReorderLevel>();
+
         // ----- dbo reporting views (keyless) -----
         public DbSet<VwStockOnHand> StockOnHand => Set<VwStockOnHand>();
         public DbSet<VwSalesSummary> SalesSummaries => Set<VwSalesSummary>();

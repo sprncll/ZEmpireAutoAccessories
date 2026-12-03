@@ -5,6 +5,7 @@
     var weeklySales = (CollectedTotal)ViewData["WeeklySales"]!;
     var monthlySales = (CollectedTotal)ViewData["MonthlySales"]!;
     var lowStock = (List<VwStockOnHand>)ViewData["LowStock"]!;
+    var reorderLevels = ViewData["ReorderLevels"] as Dictionary<int, decimal> ?? new Dictionary<int, decimal>();
     var recentSales = (List<Sale>)ViewData["RecentSales"]!;
 }
 
@@ -129,6 +130,7 @@
             <tr>
                 <th>Product</th>
                 <th>Stock On Hand</th>
+                <th>Reorder at</th>
                 <th></th>
             </tr>
         </thead>
@@ -138,6 +140,7 @@
                 <tr>
                     <td>@item.ProductName</td>
                     <td>@(item.StockOnHand ?? 0)</td>
+                    <td>@ZEmpireAutoAccessories.Services.ReorderLevels.Of(reorderLevels, item.ProductID).ToString("0.##")</td>
                     <td>
                         @if ((item.StockOnHand ?? 0) <= 0)
                         {
@@ -153,7 +156,7 @@
             @if (!lowStock.Any())
             {
                 <tr>
-                    <td colspan="3" class="text-center text-muted py-3">No low-stock products right now.</td>
+                    <td colspan="4" class="text-center text-muted py-3">No low-stock products right now.</td>
                 </tr>
             }
         </tbody>
