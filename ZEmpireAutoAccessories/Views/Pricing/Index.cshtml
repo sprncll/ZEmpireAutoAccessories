@@ -120,7 +120,7 @@
                     currentPanel = null;
                     productIndex++;
 
-                    <tr class="grp grp-product" data-group="@productIndex">
+                    <tr class="grp grp-product" data-group="@productIndex" data-band="1">
                         <td colspan="3">
                             <button type="button" class="grp-toggle" aria-expanded="@(startCollapsed ? "false" : "true")">
                                 <svg class="grp-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
@@ -136,7 +136,7 @@
                     currentVariant = variantName;
                     currentPanel = null;
 
-                    <tr class="grp grp-variant" data-child-of="@productIndex" style="@hidden">
+                    <tr class="grp grp-variant" data-child-of="@productIndex" data-band="2" style="@hidden">
                         <td colspan="3">@currentVariant</td>
                     </tr>
                 }
@@ -145,7 +145,7 @@
                 {
                     currentPanel = item.Panel.PanelName;
 
-                    <tr class="grp grp-panel" data-child-of="@productIndex" style="@hidden">
+                    <tr class="grp grp-panel" data-child-of="@productIndex" data-band="3" style="@hidden">
                         <td colspan="3">@currentPanel</td>
                     </tr>
                 }
@@ -209,6 +209,20 @@
 
                 table.querySelectorAll('tr[data-child-of="' + group + '"]')
                      .forEach(function (row) { row.style.display = open ? 'none' : ''; });
+            });
+
+            // While a search is typed every group is open, so the matching
+            // prices show rather than a closed heading over them; once it is
+            // cleared they fold back to how the page opened.
+            var startCollapsed = @(string.IsNullOrEmpty(search) ? "true" : "false");
+            table.addEventListener('livefilter', function (e) {
+                var openAll = e.detail.searching || !startCollapsed;
+                table.querySelectorAll('tr[data-child-of]').forEach(function (row) {
+                    row.style.display = openAll ? '' : 'none';
+                });
+                table.querySelectorAll('.grp-toggle').forEach(function (t) {
+                    t.setAttribute('aria-expanded', openAll ? 'true' : 'false');
+                });
             });
         })();
     </script>

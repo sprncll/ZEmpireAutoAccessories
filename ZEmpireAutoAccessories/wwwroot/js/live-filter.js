@@ -31,11 +31,39 @@
     // Band rows (a category heading inside the list) are not matched - they
     // are shown when something under them is.
     var bands = all.filter(function (row) { return row.classList.contains('cat-row'); });
+
+    // Nested headings - Pricing's product, then variant, then panel - carry
+    // data-band="1", "2", "3". A row under them is matched on its headings'
+    // words as well as its own, so searching "Diamond Coating" finds every
+    // price under that heading, not just the heading. Each heading shows
+    // when any row under it does.
+    var nested = all.filter(function (row) { return row.hasAttribute('data-band'); });
     var rows = all.filter(function (row) {
         return !row.classList.contains('cat-row')
+            && !row.hasAttribute('data-band')
             && !row.hasAttribute('data-no-filter')
             && row.id !== 'noMatch';
     });
+
+    // For each row, the headings above it; for each heading, the rows under it.
+    var context = [];
+    var under = new Map();
+    (function () {
+        var open = [];   // open[level] = the heading row at that level
+        all.forEach(function (row) {
+            if (row.hasAttribute('data-band')) {
+                var level = parseInt(row.getAttribute('data-band'), 10) || 1;
+                open.length = level;
+                open[level] = row;
+                under.set(row, []);
+                return;
+            }
+            if (rows.indexOf(row) === -1) { return; }
+            var heads = open.filter(Boolean);
+            context.push(heads.map(function (h) { return h.textContent; }).join(' '));
+            heads.forEach(function (h) { under.get(h).push(row); });
+        });
+    })();
 
     if (rows.length === 0) { return; }
 
@@ -54,8 +82,8 @@
 
     // What each row says, flattened once. Reading textContent per keystroke
     // on seventy rows is work that never changes its answer.
-    var haystack = rows.map(function (row) {
-        return (row.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    var haystack = rows.map(function (row, i) {
+        return ((context[i] || '') + ' ' + (row.textContent || '')).replace(/\s+/g, ' ').trim().toLowerCase();
     });
 
     // And the same row as nothing but digits, for the numbers people type
@@ -144,6 +172,14 @@
 
             band.hidden = !any;
         });
+
+        nested.forEach(function (band) {
+            band.hidden = !under.get(band).some(function (row) { return !row.hidden; });
+        });
+
+        // A list that folds its groups away (Pricing) opens the ones with a
+        // match while something is typed, and folds them again once cleared.
+        table.dispatchEvent(new CustomEvent('livefilter', { detail: { searching: terms.length > 0 } }));
 
         empty.hidden = shown > 0;
         if (!empty.hidden) {
