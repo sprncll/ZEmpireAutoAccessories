@@ -1,5 +1,16 @@
 @using ZEmpireAutoAccessories.Models
 @model List<WalkaroundRow>
+@{
+    // The drawing and the 3D car are other ways in to the same rows: a tap
+    // on either sets the row's condition box and notes below, and the rows
+    // are what the form posts. Nothing is saved that the list could not save.
+    var extras = ChecklistDiagram.Extras(Model);
+    var keyPanels = Model
+        .Select(r => new { key = WalkaroundPanels.Canonical(r.PanelName), id = r.PanelID })
+        .Where(x => x.key != null)
+        .GroupBy(x => x.key!)
+        .ToDictionary(g => g.Key, g => g.First().id);
+}
 
 @*
     The walkaround sheet. One row per panel, every row posted together with
@@ -44,12 +55,102 @@
     .wa-bundle { font-size:10.5px; font-weight:700; letter-spacing:.3px; text-transform:uppercase;
                  color:#92400e; background:rgba(217,119,6,.14); padding:2px 7px; border-radius:999px; cursor:help; }
 
+    /* --- the three views ------------------------------------------------ */
+    .wa-tabs { display:inline-flex; gap:4px; padding:4px; border-radius:12px; background:#f1f3f6; margin-bottom:14px; }
+    .wa-tab { border:none; background:transparent; padding:7px 16px; border-radius:9px; font-weight:600; font-size:13.5px; color:#5d6472; }
+    .wa-tab.is-on { background:#fff; color:#0b0b0c; box-shadow:0 1px 3px rgba(15,23,42,.12); }
+
+    .dg-wrap { max-width:860px; margin:0 auto; }
+    .car-diagram { width:100%; height:auto; display:block; user-select:none; }
+    .car-diagram .dg-panel { cursor:pointer; transition:filter .12s; outline:none; }
+    .car-diagram .dg-panel:hover, .car-diagram .dg-panel:focus-visible { filter:brightness(.9) drop-shadow(0 0 3px rgba(11,11,12,.35)); }
+    .car-diagram .dg-panel.is-picked { stroke:#0b0b0c !important; stroke-width:4 !important; }
+
+    .dg-legend { display:flex; flex-wrap:wrap; justify-content:center; gap:16px; margin:10px 0 4px; font-size:12.5px; color:#5d6472; }
+    .dg-legend span { display:inline-flex; align-items:center; gap:6px; }
+    .dg-legend i { width:14px; height:14px; border-radius:4px; border:2px solid; display:inline-block; }
+
+    .dg-extras { margin-top:14px; padding-top:12px; border-top:1px solid #eef0f3; }
+    .dg-extras-head { font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.3px; color:#7b8290; margin-bottom:8px; }
+    .dg-chips { display:flex; flex-wrap:wrap; gap:8px; }
+    .dg-chip { display:inline-flex; align-items:center; gap:7px; border:1.5px solid #d6d9df; background:#fff; border-radius:999px; padding:6px 13px; font-size:13px; font-weight:600; color:#0b0b0c; }
+    .dg-chip:hover { border-color:#0b0b0c; }
+
+    .car3d { position:relative; height:440px; border-radius:14px; overflow:hidden;
+             background:radial-gradient(ellipse at 50% 35%, #ffffff 0%, #eef1f5 70%); touch-action:none; }
+    .car3d canvas { display:block; }
+    .car3d-hint { position:absolute; left:14px; bottom:12px; font-size:12px; color:#5d6472; background:rgba(255,255,255,.85); padding:4px 10px; border-radius:999px; pointer-events:none; }
+    .car3d-tip { position:absolute; pointer-events:none; background:#0b0b0c; color:#fff; font-size:12px; font-weight:600; padding:4px 9px; border-radius:7px; transform:translate(-50%, -130%); white-space:nowrap; }
+    .car3d-msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:20px; color:#5d6472; font-size:14px; }
+
+    /* The picker a tap opens: the condition as buttons, the note under it. */
+    .dg-pop { position:fixed; z-index:1080; width:300px; max-width:calc(100vw - 24px); background:#fff; border-radius:14px;
+              box-shadow:0 12px 40px rgba(15,23,42,.22); padding:14px; }
+    .dg-pop-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+    .dg-pop-name { font-weight:700; font-size:15px; color:#0b0b0c; }
+    .dg-pop-close { border:none; background:none; font-size:20px; line-height:1; color:#7b8290; padding:0 4px; }
+    .dg-pop-choices { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:10px; }
+    .dg-choice { border:1.5px solid #e1e4ea; background:#fff; border-radius:9px; padding:7px 8px; font-size:13px; font-weight:600; color:#2b2f36; text-align:left; display:flex; align-items:center; gap:7px; }
+    .dg-choice i { width:9px; height:9px; border-radius:50%; flex:none; }
+    .dg-choice.is-on { border-color:#0b0b0c; background:#0b0b0c; color:#fff; }
+    .dg-pop textarea { font-size:13px; }
+    .dg-pop-foot { display:flex; justify-content:space-between; align-items:center; margin-top:10px; }
+    .dg-clear { border:none; background:none; color:#7b8290; font-size:12.5px; text-decoration:underline; padding:0; }
+
     @@media (max-width: 720px) {
+        .car3d { height:340px; }
         .wa-head { display:none; }
         .wa-row { grid-template-columns: 1fr; gap:6px; padding:12px 0; }
     }
 </style>
 
+<div class="wa-views" data-wa
+     data-key-panels="@System.Text.Json.JsonSerializer.Serialize(keyPanels)"
+     data-palette="@ChecklistDiagram.PaletteJson()"
+     data-profile="@ChecklistDiagram.ProfileJson()"
+     data-choices="@System.Text.Json.JsonSerializer.Serialize(PanelConditions.Choices)">
+
+    <div class="wa-tabs" role="tablist">
+        <button type="button" class="wa-tab is-on" data-view="diagram" role="tab">Diagram</button>
+        <button type="button" class="wa-tab" data-view="3d" role="tab">3D view</button>
+        <button type="button" class="wa-tab" data-view="list" role="tab">Panel list</button>
+    </div>
+
+    <div class="wa-pane" data-pane="diagram">
+        <div class="dg-wrap">@Html.Raw(ChecklistDiagram.Svg(Model, interactive: true))</div>
+    </div>
+
+    <div class="wa-pane" data-pane="3d" hidden>
+        <div class="car3d" data-car3d>
+            <div class="car3d-msg">Loading the 3D car&hellip;</div>
+        </div>
+    </div>
+
+    <div class="wa-shared" data-shared>
+        <div class="dg-legend">
+            @foreach (var (tone, label) in new[] { (ConditionTone.NotRecorded, "Not inspected"), (ConditionTone.Clear, "Good"), (ConditionTone.Issue, "Damage / issue"), (ConditionTone.Noted, "Noted"), (ConditionTone.NotApplicable, "Not on this car") })
+            {
+                var paint = ChecklistDiagram.PaintFor(tone);
+                <span><i style="background:@paint.Fill;border-color:@paint.Stroke;@(paint.Dashed ? "border-style:dashed;" : "")"></i>@label</span>
+            }
+        </div>
+        @if (extras.Count > 0)
+        {
+            <div class="dg-extras">
+                <div class="dg-extras-head">Also walk</div>
+                <div class="dg-chips">
+                    @foreach (var row in extras)
+                    {
+                        <button type="button" class="dg-chip" data-panel-id="@row.PanelID">
+                            <span class="wa-dot @PanelConditions.DotClass(row.Tone)" data-dot="@row.PanelID"></span>@row.PanelName
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+<div class="wa-pane" data-pane="list" hidden>
 <div class="walkaround">
     <div class="wa-row wa-head">
         <div>Panel</div>
@@ -59,11 +160,11 @@
 
     @foreach (var row in Model)
     {
-        <div class="wa-row @(row.Tone == ConditionTone.Issue ? "has-issue" : "")">
+        <div class="wa-row @(row.Tone == ConditionTone.Issue ? "has-issue" : "")" data-row="@row.PanelID" data-name="@row.PanelName">
             <input type="hidden" name="panelId" value="@row.PanelID" />
 
             <div class="wa-panel">
-                <span class="wa-dot @PanelConditions.DotClass(row.Tone)"></span>
+                <span class="wa-dot @PanelConditions.DotClass(row.Tone)" data-dot="@row.PanelID"></span>
                 <span>@row.PanelName</span>
                 @if (row.IsBundle)
                 {
@@ -101,3 +202,21 @@
         </div>
     }
 </div>
+</div>
+
+    <div class="dg-pop" data-pop hidden role="dialog" aria-modal="false">
+        <div class="dg-pop-head">
+            <span class="dg-pop-name" data-pop-name></span>
+            <button type="button" class="dg-pop-close" data-pop-close aria-label="Close">&times;</button>
+        </div>
+        <div class="dg-pop-choices" data-pop-choices></div>
+        <textarea class="form-control" rows="2" maxlength="400" placeholder="Where on the panel, how bad" data-pop-notes></textarea>
+        <div class="dg-pop-foot">
+            <button type="button" class="dg-clear" data-pop-reset>Not inspected</button>
+            <button type="button" class="btn btn-sm btn-zx" data-pop-close>Done</button>
+        </div>
+    </div>
+</div>
+
+<script src="~/js/walkaround.js" asp-append-version="true"></script>
+

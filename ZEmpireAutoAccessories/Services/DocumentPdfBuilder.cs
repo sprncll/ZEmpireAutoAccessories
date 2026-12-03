@@ -389,6 +389,33 @@ namespace ZEmpireAutoAccessories.Services
                             });
                         });
 
+                        // The car, coloured panel by panel - the same drawing the
+                        // checklist was filled in on, so the customer sees what
+                        // the shop saw. The table below gives the words.
+                        var diagramRows = WalkaroundPanels.Rows(panels, checklist.Details);
+                        if (diagramRows.Count > 0)
+                        {
+                            column.Item().PaddingHorizontal(50).Svg(ChecklistDiagram.Svg(diagramRows, interactive: false));
+                            column.Item().AlignCenter().Row(legend =>
+                            {
+                                legend.Spacing(12);
+                                foreach (var (tone, label) in new[] {
+                                    (ConditionTone.Clear, "Good"), (ConditionTone.Issue, "Damage / issue"),
+                                    (ConditionTone.Noted, "Noted"), (ConditionTone.NotApplicable, "Not on this car"),
+                                    (ConditionTone.NotRecorded, "Not inspected") })
+                                {
+                                    var paint = ChecklistDiagram.PaintFor(tone);
+                                    legend.AutoItem().Row(item =>
+                                    {
+                                        item.Spacing(4);
+                                        item.AutoItem().AlignMiddle().Width(8).Height(8)
+                                            .Background(paint.Fill).Border(1).BorderColor(paint.Stroke);
+                                        item.AutoItem().Text(label).FontSize(8).FontColor(Colors.Grey.Darken1);
+                                    });
+                                }
+                            });
+                        }
+
                         column.Item().Table(table =>
                         {
                             table.ColumnsDefinition(columns =>

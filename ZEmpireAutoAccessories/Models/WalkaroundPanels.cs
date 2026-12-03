@@ -86,6 +86,17 @@
         /// is not in the list above sorts after the ones that are, by name,
         /// rather than being dropped.
         /// </summary>
+        /// <summary>
+        /// The panel's name as the walk spells it - "Front Windshield" and
+        /// "Windshield" both read "Front WS" - or null for a panel that is not
+        /// on the walk. The car diagram is keyed by these names.
+        /// </summary>
+        public static string? Canonical(string? panelName)
+        {
+            var rank = Rank(panelName);
+            return rank == int.MaxValue ? null : Order[rank][0];
+        }
+
         public static int Rank(string? panelName)
         {
             if (string.IsNullOrWhiteSpace(panelName))
