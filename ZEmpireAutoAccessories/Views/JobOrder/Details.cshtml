@@ -7,6 +7,11 @@
     var lockError = TempData["LockError"] as string;
     var lineError = TempData["LineError"] as string;
     var statusError = TempData["StatusError"] as string;
+    var hasChecklist = ViewData["HasChecklist"] as bool? ?? true;
+    var paidInvoice = ViewData["PaidInvoice"] as string;
+    var statusHistory = ViewData["StatusHistory"] as List<ZEmpireAutoAccessories.Controllers.JobOrderController.StatusStep>
+                        ?? new List<ZEmpireAutoAccessories.Controllers.JobOrderController.StatusStep>();
+    var canChecklist = User.HasClaim(AppClaims.ModuleAccess, "Vehicle Checklist");
 
     var canEditPrice = AppRoles.CanEditCatalogPrices(User);
     var rollProducts = ViewData["RollProducts"] as HashSet<int> ?? new HashSet<int>();
@@ -23,6 +28,15 @@
     .badge-posted { background:rgba(124,58,237,.15); color:#6d28d9; font-weight:600; }
     .totals-row td { font-weight:600; }
     .status-actions form { display:inline; margin-right:8px; }
+    .status-actions button[disabled] { opacity:.45; cursor:not-allowed; }
+    .status-hints { margin-top:10px; padding:10px 14px; border-radius:10px; background:#fff8e6; border:1px solid #f3dca0; color:#7a5a00; font-size:13.5px; }
+    .status-hints div + div { margin-top:4px; }
+    .status-hints a { font-weight:600; color:#7a5a00; text-decoration:underline; }
+    .status-history { list-style:none; margin:0; padding:0 0 0 4px; }
+    .status-history li { position:relative; display:flex; gap:12px; padding:0 0 14px 0; }
+    .status-history li:not(:last-child)::before { content:""; position:absolute; left:5px; top:14px; bottom:0; width:2px; background:#e5e7eb; }
+    .sh-dot { flex:none; width:12px; height:12px; margin-top:5px; border-radius:50%; background:#94a3b8; }
+    .sh-inprogress { background:#3b82f6; } .sh-completed { background:#22c55e; } .sh-cancelled { background:#ef4444; } .sh-created { background:#0b0b0c; }
     .btn-zx, .btn-outline-secondary { display:inline-flex; align-items:center; gap:7px; }
     .btn-pdf { display:inline-flex; align-items:center; gap:7px; background:#0b0b0c; border-color:#0b0b0c; color:#fff; font-weight:600; }
     .btn-pdf:hover { background:#262626; border-color:#262626; color:#fff; }
@@ -158,7 +172,8 @@
             <form asp-action="SetStatus" method="post">
                 <input type="hidden" name="id" value="@Model.JobOrderID" />
                 <input type="hidden" name="status" value="Cancelled" />
-                <button type="submit" class="btn btn-sm btn-outline-secondary">Cancel Job</button>
+                <button type="submit" class="btn btn-sm btn-outline-secondary" disabled="@(paidInvoice != null)"
+                        title="@(paidInvoice != null ? $"Paid on invoice {paidInvoice}" : null)">Cancel Job</button>
             </form>
         }
         @if (Model.Status == "In Progress")
@@ -166,12 +181,14 @@
             <form asp-action="SetStatus" method="post">
                 <input type="hidden" name="id" value="@Model.JobOrderID" />
                 <input type="hidden" name="status" value="Completed" />
-                <button type="submit" class="btn btn-sm btn-zx">Mark Completed</button>
+                <button type="submit" class="btn btn-sm btn-zx" disabled="@(!hasChecklist)"
+                        title="@(!hasChecklist ? "Needs the vehicle checklist first" : null)">Mark Completed</button>
             </form>
             <form asp-action="SetStatus" method="post">
                 <input type="hidden" name="id" value="@Model.JobOrderID" />
                 <input type="hidden" name="status" value="Cancelled" />
-                <button type="submit" class="btn btn-sm btn-outline-secondary">Cancel Job</button>
+                <button type="submit" class="btn btn-sm btn-outline-secondary" disabled="@(paidInvoice != null)"
+                        title="@(paidInvoice != null ? $"Paid on invoice {paidInvoice}" : null)">Cancel Job</button>
             </form>
         }
         @if (invoice == null && Model.Status == "Completed")
@@ -182,6 +199,26 @@
             </a>
         }
     </div>
+    @if ((Model.Status == "In Progress" && !hasChecklist) || (paidInvoice != null && (Model.Status == "Pending" || Model.Status == "In Progress")))
+    {
+        <div class="status-hints">
+            @if (Model.Status == "In Progress" && !hasChecklist)
+            {
+                <div>
+                    <strong>Mark Completed</strong> unlocks once the vehicle checklist is on file.
+                    @if (canChecklist)
+                    {
+                        <a asp-controller="VehicleChecklist" asp-action="ForJobOrder" asp-route-jobOrderId="@Model.JobOrderID"
+                           asp-route-returnUrl="@Url.Action("Details", "JobOrder", new { id = Model.JobOrderID })">Record it now</a>
+                    }
+                </div>
+            }
+            @if (paidInvoice != null && (Model.Status == "Pending" || Model.Status == "In Progress"))
+            {
+                <div><strong>Cancel Job</strong> is locked: this job has been paid for on invoice @paidInvoice. Refund or cancel that invoice first.</div>
+            }
+        </div>
+    }
 </div>
 
 <div class="zx-card padded">
@@ -341,6 +378,33 @@
             what comes off the roll, since stock is kept per product rather than per shade.
         </div>
 </div>
+
+@if (statusHistory.Count > 0)
+{
+    <div class="zx-card padded">
+        <h6 class="mb-3">Status history</h6>
+        <ol class="status-history">
+            @foreach (var step in statusHistory)
+            {
+                var tone = step.To.Replace(" ", "").ToLowerInvariant();
+                <li>
+                    <span class="sh-dot sh-@tone"></span>
+                    <div>
+                        @if (step.From == null)
+                        {
+                            <strong>Job order created</strong>
+                        }
+                        else
+                        {
+                            <span>@step.From</span> <span class="text-muted">→</span> <strong>@step.To</strong>
+                        }
+                        <div class="text-muted small">@step.Who · @step.At.ToString("MMM d, yyyy h:mm tt")</div>
+                    </div>
+                </li>
+            }
+        </ol>
+    </div>
+}
 
 <div class="modal fade" id="removeLineModal" tabindex="-1" aria-labelledby="removeLineModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">

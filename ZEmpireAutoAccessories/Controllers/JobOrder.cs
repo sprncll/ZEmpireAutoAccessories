@@ -18,14 +18,17 @@ namespace ZEmpireAutoAccessories.Controllers
         private readonly IDocumentStockService _documentStock;
         private readonly ICutSizeStore _cutSizes;
         private readonly PriceBook _priceBook;
+        private readonly SchemaStatus _schema;
 
         public JobOrderController(
             ApplicationDbContext context,
             IInventoryService inventoryService,
             IDocumentStockService documentStock,
             ICutSizeStore cutSizes,
-            PriceBook priceBook)
+            PriceBook priceBook,
+            SchemaStatus schema)
         {
+            _schema = schema;
             _context = context;
             _inventoryService = inventoryService;
             _documentStock = documentStock;
@@ -112,7 +115,55 @@ namespace ZEmpireAutoAccessories.Controllers
                 })
                 .ToListAsync();
 
+            // What the status buttons may do, said up front rather than
+            // only after a refused click - see StatusRefusal.
+            ViewData["HasChecklist"] = await _context.VehicleChecklists.AnyAsync(c => c.JobOrderID == jobOrder.JobOrderID);
+            ViewData["PaidInvoice"] = await _context.ServiceInvoices
+                .Where(i => i.JobOrderID == jobOrder.JobOrderID && (i.Status == "Paid" || (i.Status == "Pending" && i.AmountPaid > 0)))
+                .Select(i => i.InvoiceNumber).FirstOrDefaultAsync();
+            ViewData["StatusHistory"] = await StatusHistoryOf(jobOrder.JobOrderID);
+
             return View(jobOrder);
+        }
+
+        public sealed record StatusStep(DateTime At, string? From, string To, string Who);
+
+        /// <summary>
+        /// Every status this job order has had, oldest first, with who set it
+        /// and when - read from the Activity Log, which records each save.
+        /// Empty until Database/AddActivityLog.sql has been run.
+        /// </summary>
+        private async Task<List<StatusStep>> StatusHistoryOf(int id)
+        {
+            var steps = new List<StatusStep>();
+            if (!await _schema.Has(_context, SchemaStatus.ActivityLog))
+                return steps;
+
+            var key = id.ToString();
+            var rows = await _context.ActivityLogs
+                .Where(a => a.Entity == "JobOrder" && a.EntityKey == key
+                         && (a.Action == ActivityLog.Added || (a.Action == ActivityLog.Changed && a.Changes != null && a.Changes.Contains("Status:"))))
+                .OrderBy(a => a.At).ThenBy(a => a.ActivityID)
+                .Select(a => new { a.At, a.Action, a.UserName, a.Changes })
+                .ToListAsync();
+
+            foreach (var r in rows)
+            {
+                var who = string.IsNullOrEmpty(r.UserName) ? "System" : r.UserName;
+                if (r.Action == ActivityLog.Added)
+                {
+                    steps.Add(new StatusStep(r.At, null, "Created", who));
+                    continue;
+                }
+                var line = (r.Changes ?? "").Split('\n')
+                    .Select(l => l.Trim())
+                    .FirstOrDefault(l => l.StartsWith("Status:"));
+                if (line == null) continue;
+                var parts = line.Substring("Status:".Length).Split('→');
+                if (parts.Length != 2) continue;
+                steps.Add(new StatusStep(r.At, parts[0].Trim(), parts[1].Trim(), who));
+            }
+            return steps;
         }
 
         // GET: JobOrder/VehiclesForCustomer?customerId=5
@@ -257,6 +308,45 @@ namespace ZEmpireAutoAccessories.Controllers
                 jobOrderId = jobOrder.JobOrderID,
                 returnUrl = Url.Action(nameof(Details), new { id = jobOrder.JobOrderID })
             });
+        }
+
+        /// <summary>
+        /// Why a job may not move to <paramref name="status"/>, or null when
+        /// it may.
+        ///
+        /// Completed needs the vehicle checklist: the condition the car
+        /// arrived in is what settles a dispute about a scratch, and a job
+        /// marked done without it has nothing to show. A job somebody has
+        /// paid for cannot be cancelled - or reopened once completed - while
+        /// that payment stands: the invoice is refunded or cancelled first,
+        /// so the money and the work never disagree.
+        /// </summary>
+        private async Task<string?> StatusRefusal(JobOrder jobOrder, string status)
+        {
+            if (status == jobOrder.Status)
+                return null;
+
+            if (status == "Completed"
+                && !await _context.VehicleChecklists.AnyAsync(c => c.JobOrderID == jobOrder.JobOrderID))
+                return "Walk the car first: a job can only be marked Completed once its vehicle checklist "
+                     + "is on file. Open Vehicle checklist above, record the panels, then complete the job.";
+
+            var leavesWork = status == "Cancelled" || jobOrder.Status == "Completed";
+            if (leavesWork)
+            {
+                var paid = await _context.ServiceInvoices
+                    .Where(i => i.JobOrderID == jobOrder.JobOrderID
+                                && (i.Status == "Paid" || (i.Status == "Pending" && i.AmountPaid > 0)))
+                    .Select(i => i.InvoiceNumber)
+                    .FirstOrDefaultAsync();
+
+                if (paid != null)
+                    return status == "Cancelled"
+                        ? $"This job has been paid for on invoice {paid}. Refund or cancel that invoice before cancelling the job."
+                        : $"This job has been paid for on invoice {paid}. Refund or cancel that invoice before reopening the job.";
+            }
+
+            return null;
         }
 
         // GET: JobOrder/Edit/5
@@ -646,6 +736,15 @@ namespace ZEmpireAutoAccessories.Controllers
             var jobOrder = await _context.JobOrders.FindAsync(id);
             if (jobOrder == null)
                 return RedirectToAction(nameof(Details), new { id });
+
+            // The rules a job's status keeps, whoever is asking and however
+            // the request arrives - the screen only offers the moves that
+            // are allowed, and says why the others are not.
+            if (await StatusRefusal(jobOrder, status) is { } refusal)
+            {
+                TempData["StatusError"] = refusal;
+                return RedirectToAction(nameof(Details), new { id });
+            }
 
             // Completing a job order is the moment its products are actually
             // fitted to the car, so that is where they leave stock. Moving it
