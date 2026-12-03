@@ -155,6 +155,12 @@ namespace ZEmpireAutoAccessories.Models
                     "<path d='M12 8v4l3 3'/><path d='M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5'/>",
                     new[] { "Roles" },
                     AdminOnly: true),
+                // The schema updates and the backups. Admin only: it changes
+                // the database itself.
+                new("Database", "Database",
+                    "<ellipse cx='12' cy='5' rx='9' ry='3'/><path d='M3 5v14a9 3 0 0 0 18 0V5'/><path d='M3 12a9 3 0 0 0 18 0'/>",
+                    new[] { "Roles" },
+                    AdminOnly: true),
             }),
         };
 

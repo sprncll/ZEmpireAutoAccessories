@@ -133,6 +133,10 @@ builder.Services.AddSingleton<SchemaStatus>();
 // the screens that show them are opened. See ExpiryService.
 builder.Services.AddScoped<ExpiryService>();
 builder.Services.AddHostedService<ExpirySweeper>();
+// Administration -> Database: the schema scripts, and the nightly backup.
+builder.Services.AddScoped<DatabaseScripts>();
+builder.Services.AddSingleton<DatabaseBackup>();
+builder.Services.AddHostedService<NightlyBackup>();
 
 // Where files kept as evidence live - proof an online payment arrived, proof
 // a warranty was claimed - and which payment modes need one.

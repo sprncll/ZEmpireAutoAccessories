@@ -381,3 +381,6 @@ FodyWeavers.xsd
 # The deployed connection string and seed password. Set on the server, never
 # committed - appsettings.json keeps the local development values.
 **/appsettings.Production.json
+
+# What the nightly backup tried and when. Local to each machine.
+**/App_Data/backup-log.json

@@ -37,6 +37,14 @@
     <None Include="App_Data\**" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
+  <!-- The schema scripts are built into the app, so Administration ->
+       Database can run them on whichever database the site is connected to,
+       hosted or local, without the files being uploaded separately. Only the
+       .sql files: the .bak stays out of the build. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Database\*.sql" LogicalName="Database.%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <Folder Include="Database\" />
     <Folder Include="ViewModels\" />

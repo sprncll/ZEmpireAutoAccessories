@@ -1,6 +1,12 @@
 # Sharing the data with the team
 
-> **After pulling, run these once on each database** (in SSMS, against
+> **Easiest: sign in as Admin and open Administration -> Database.** It lists
+> the scripts below, shows which this database is missing, and runs them in
+> one click (the scripts are built into the app, so this works on the hosted
+> site too). The same page takes a backup on demand and shows the nightly ones
+> (the `Backup` section of `appsettings.json`).
+>
+> **Or run these once on each database by hand** (in SSMS, against
 > `ZEmpire`). Each checks first, so running one twice does nothing, and the
 > app keeps working the old way until it has been run:
 >

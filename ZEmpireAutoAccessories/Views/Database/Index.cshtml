@@ -1,0 +1,161 @@
+@model ZEmpireAutoAccessories.Controllers.DatabaseController.DatabasePage
+@using ZEmpireAutoAccessories.Models
+@{
+    ViewData["Title"] = "Database";
+    var missing = Model.Scripts.Count(s => s.Applied == false);
+    var unreachable = Model.Scripts.All(s => s.Applied == null);
+    var lastOk = Model.Backups.FirstOrDefault(b => b.Ok);
+}
+
+<style>
+    .db-section { margin-bottom: 26px; }
+    .db-section h2 { font-size: 16px; font-weight: 700; margin: 0 0 4px; }
+    .db-section .sub { color: #5d6472; font-size: 13.5px; margin-bottom: 12px; }
+    .db-state { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+    .db-ok { background: rgba(21,128,61,.12); color: #15803d; }
+    .db-miss { background: rgba(217,119,6,.14); color: #b45309; }
+    .db-bad { background: rgba(220,38,38,.12); color: #b91c1c; }
+    .db-file { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #5d6472; }
+    .db-out { margin: 8px 0 0; padding: 8px 10px; background: #f7f8fa; border-radius: 8px; font-size: 12.5px; white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; }
+    .db-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; margin-bottom: 12px; }
+    .db-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .db-fact { background: #fff; border: 1px solid #e7e9ee; border-radius: 12px; padding: 12px 14px; }
+    .db-fact .k { font-size: 12px; color: #5d6472; }
+    .db-fact .v { font-weight: 700; margin-top: 2px; word-break: break-all; }
+    .db-table td { vertical-align: middle; }
+    @@media (max-width: 640px) { .db-table .db-hide-sm { display: none; } }
+</style>
+
+<div class="zx-page-head">
+    <h1>Database</h1>
+</div>
+<p class="zx-page-sub">Connected to <strong>@Model.DatabaseName</strong>. Updates the app needs, and its backups.</p>
+
+@foreach (var r in Model.Ran)
+{
+    <div class="alert @(r.Ok ? "alert-success" : "alert-danger") py-2 px-3">
+        <strong>@r.File</strong> @(r.Ok ? "ran." : "did not finish.")
+        @if (!string.IsNullOrWhiteSpace(r.Output)) { <pre class="db-out">@r.Output</pre> }
+    </div>
+}
+
+<section class="db-section">
+    <div class="db-head">
+        <div>
+            <h2>Updates</h2>
+            <div class="sub">
+                @if (unreachable)
+                {
+                    <text>The database could not be reached, so it is not known which have been run.</text>
+                }
+                else if (missing == 0 && Model.Scripts.Any(s => s.Applied == null))
+                {
+                    <text>Nothing is known to be missing, but not every update could be checked with this login.</text>
+                }
+                else if (missing == 0)
+                {
+                    <text>Every update has been run on this database.</text>
+                }
+                else
+                {
+                    <text>@missing still to run. Each checks before it changes anything, so running one twice does nothing.
+                    Back up first.</text>
+                }
+            </div>
+        </div>
+        @if (missing > 0 && !unreachable)
+        {
+            <form asp-action="Run" method="post"
+                  onsubmit="return confirm('Run the @missing missing update@(missing == 1 ? "" : "s") on @Model.DatabaseName?');">
+                <button type="submit" class="btn btn-zx">Run all missing (@missing)</button>
+            </form>
+        }
+    </div>
+
+    <div class="zx-card">
+        <div class="table-responsive">
+            <table class="table zx-table db-table mb-0">
+                <thead>
+                    <tr><th>What it turns on</th><th class="db-hide-sm">Script</th><th>Status</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in Model.Scripts)
+                    {
+                        <tr>
+                            <td>@s.Script.Title</td>
+                            <td class="db-hide-sm">
+                                <a class="db-file" asp-action="Script" asp-route-file="@s.Script.File" target="_blank" rel="noopener">@s.Script.File</a>
+                            </td>
+                            <td>
+                                @if (s.Applied == true) { <span class="db-state db-ok">Done</span> }
+                                else if (s.Applied == false) { <span class="db-state db-miss">Not run</span> }
+                                else { <span class="db-state db-bad" title="@s.Problem">Unknown</span> <div class="small text-muted">@s.Problem</div> }
+                            </td>
+                            <td class="text-end">
+                                @if (s.Applied == false)
+                                {
+                                    <form asp-action="Run" method="post" class="d-inline"
+                                          onsubmit="return confirm('Run @s.Script.File on @Model.DatabaseName?');">
+                                        <input type="hidden" name="file" value="@s.Script.File" />
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary">Run</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<section class="db-section" id="backups">
+    <div class="db-head">
+        <div>
+            <h2>Backups</h2>
+            <div class="sub">
+                @if (Model.Backup.Enabled)
+                {
+                    <text>A full backup is taken every night from @(new DateTime(2000, 1, 1, Model.Backup.Hour, 0, 0).ToString("h tt")) (or as soon as the app is next awake), and kept @Model.Backup.KeepDays days.</text>
+                }
+                else
+                {
+                    <text>The nightly backup is turned off (Backup:Enabled in appsettings.json).</text>
+                }
+            </div>
+        </div>
+        <form asp-action="Backup" method="post">
+            <button type="submit" class="btn btn-zx">Back up now</button>
+        </form>
+    </div>
+
+    <div class="db-facts">
+        <div class="db-fact"><div class="k">Last good backup</div><div class="v">@(lastOk?.At.ToString("MMM d, yyyy h:mm tt") ?? "None yet")</div></div>
+        <div class="db-fact"><div class="k">Folder on the SQL Server machine</div><div class="v">@(Model.BackupFolder ?? "Unknown")</div></div>
+    </div>
+
+    <div class="zx-card">
+        <div class="table-responsive">
+            <table class="table zx-table db-table mb-0">
+                <thead><tr><th>When</th><th></th><th>Result</th></tr></thead>
+                <tbody>
+                    @foreach (var b in Model.Backups.Take(20))
+                    {
+                        <tr>
+                            <td class="text-nowrap">@b.At.ToString("MMM d, h:mm tt")</td>
+                            <td><span class="db-state @(b.Ok ? "db-ok" : "db-bad")">@(b.Ok ? "Saved" : "Failed")</span> <span class="text-muted small">@(b.Automatic ? "nightly" : "by hand")</span></td>
+                            <td>
+                                @if (b.File != null) { <div class="db-file">@b.File</div> }
+                                <div class="small @(b.Ok ? "text-muted" : "text-danger")">@b.Message</div>
+                            </td>
+                        </tr>
+                    }
+                    @if (!Model.Backups.Any())
+                    {
+                        <tr><td colspan="3" class="text-center text-muted py-4">No backups taken by the app yet.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
