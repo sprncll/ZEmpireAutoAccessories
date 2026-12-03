@@ -55,8 +55,121 @@ namespace ZEmpireAutoAccessories.Controllers
             if (customer == null)
                 return NotFound();
 
+            ViewData["History"] = await HistoryOf(customer.CustomerID);
             return View(customer);
         }
+
+        /// <summary>
+        /// Everything this customer has had done, newest first - each kind
+        /// only for someone who can open that module, the same rule the menu
+        /// follows, so the page never links to a screen that answers no.
+        /// </summary>
+        private async Task<CustomerHistory> HistoryOf(int customerId)
+        {
+            bool Holds(string module) => User.HasClaim(AppClaims.ModuleAccess, module);
+            var h = new CustomerHistory();
+            var take = CustomerHistory.Shown;
+
+            if (Holds("Job Orders"))
+            {
+                var jobs = _context.JobOrders.AsNoTracking().Where(j => j.CustomerID == customerId);
+                h.JobOrderCount = await jobs.CountAsync();
+                h.OpenJobOrders = await jobs.CountAsync(j => j.Status == "Pending" || j.Status == "In Progress");
+                h.JobOrders = await jobs
+                    .OrderByDescending(j => j.JobOrderDate).Take(take)
+                    .Select(j => new HistoryRow(j.JobOrderID, j.JobOrderNumber, j.JobOrderDate, j.Status, null,
+                        (j.JobType != null ? j.JobType.JobTypeName + " · " : "") + (j.Vehicle.PlateNumber ?? "")))
+                    .ToListAsync();
+            }
+
+            if (Holds("Quotation"))
+            {
+                var quotes = _context.Quotations.AsNoTracking().Where(q => q.CustomerID == customerId);
+                h.QuotationCount = await quotes.CountAsync();
+                var rows = await quotes
+                    .OrderByDescending(q => q.QuotationDate).Take(take)
+                    .Select(q => new { q.QuotationID, q.QuotationNumber, q.QuotationDate, q.Status, Converted = q.JobOrder != null, q.TotalAmount, q.ValidUntil })
+                    .ToListAsync();
+                h.Quotations = rows.Select(q => new HistoryRow(q.QuotationID, q.QuotationNumber, q.QuotationDate,
+                        QuotationStatuses.Display(q.Status, q.Converted), q.TotalAmount,
+                        q.ValidUntil is { } until ? "valid until " + until.ToString("MMM d, yyyy") : null))
+                    .ToList();
+            }
+
+            if (Holds("Service Invoices"))
+            {
+                var invoices = _context.ServiceInvoices.AsNoTracking().Where(i => i.CustomerID == customerId);
+                h.InvoiceCount = await invoices.CountAsync();
+
+                // What Pending invoices still have owing - the figure a
+                // cashier wants before the customer leaves.
+                h.BalanceDue = await invoices
+                    .Where(i => i.Status == "Pending" && i.AmountPaid < i.TotalAmount)
+                    .SumAsync(i => (decimal?)(i.TotalAmount - i.AmountPaid)) ?? 0m;
+
+                h.Invoices = await invoices
+                    .OrderByDescending(i => i.InvoiceDate).Take(take)
+                    .Select(i => new HistoryRow(i.ServiceInvoiceID, i.InvoiceNumber, i.InvoiceDate, i.Status, i.TotalAmount,
+                        i.Status == "Pending" && i.AmountPaid > 0 && i.AmountPaid < i.TotalAmount
+                            ? "down payment taken"
+                            : i.JobOrder != null ? "from " + i.JobOrder.JobOrderNumber : null))
+                    .ToListAsync();
+            }
+
+            if (Holds("Sales"))
+            {
+                var sales = _context.Sales.AsNoTracking().Where(s => s.CustomerID == customerId);
+                h.SaleCount = await sales.CountAsync();
+                h.Sales = await sales
+                    .OrderByDescending(s => s.SalesDate).Take(take)
+                    .Select(s => new HistoryRow(s.SalesID, s.InvoiceNumber, s.SalesDate, "Paid", s.TotalAmount,
+                        s.SaleDetails.Count + (s.SaleDetails.Count == 1 ? " item" : " items")))
+                    .ToListAsync();
+            }
+
+            if (Holds("Warranty"))
+            {
+                // A warranty belongs to a customer through whatever it covers.
+                var covers = _context.Warranties.AsNoTracking().Where(w =>
+                    (w.SalesDetail != null && w.SalesDetail.Sale.CustomerID == customerId) ||
+                    (w.ServiceInvoiceDetail != null && w.ServiceInvoiceDetail.ServiceInvoice.CustomerID == customerId) ||
+                    (w.JobOrder != null && w.JobOrder.CustomerID == customerId));
+
+                h.WarrantyCount = await covers.CountAsync();
+                h.ActiveWarranties = await covers.CountAsync(w => w.WarrantyStatus == "Active");
+                var rows = await covers
+                    .OrderByDescending(w => w.WarrantyID).Take(take)
+                    .Select(w => new
+                    {
+                        w.WarrantyID, w.WarrantyStatus, w.WarrantyStartDate, w.WarrantyEndDate,
+                        What = w.SalesDetail != null ? w.SalesDetail.Product.ProductName
+                             : w.ServiceInvoiceDetail != null ? w.ServiceInvoiceDetail.Description
+                             : w.JobOrder != null ? w.JobOrder.JobOrderNumber : null
+                    })
+                    .ToListAsync();
+                h.Warranties = rows.Select(w => new HistoryRow(w.WarrantyID, w.What ?? "Warranty #" + w.WarrantyID,
+                        w.WarrantyStartDate?.ToDateTime(TimeOnly.MinValue) ?? DateTime.MinValue,
+                        w.WarrantyStatus ?? "—", null,
+                        w.WarrantyEndDate is { } end ? "until " + end.ToString("MMM d, yyyy") : null))
+                    .ToList();
+            }
+
+            // What they have paid the shop, in all: counter sales, and what
+            // has come in on invoices. Admin only, like the day's takings.
+            if (User.IsInRole("Admin"))
+            {
+                var sales = await _context.Sales.Where(s => s.CustomerID == customerId)
+                    .SumAsync(s => (decimal?)s.TotalAmount) ?? 0m;
+                var invoiced = await _context.ServiceInvoices
+                    .Where(i => i.CustomerID == customerId && (i.Status == "Paid" || i.Status == "Pending"))
+                    .SumAsync(i => (decimal?)(i.Status == "Paid" ? i.TotalAmount
+                                              : (i.AmountPaid < i.TotalAmount ? i.AmountPaid : 0m))) ?? 0m;
+                h.TotalSpent = sales + invoiced;
+            }
+
+            return h;
+        }
+
 
         // GET: Customer/Create
         public IActionResult Create()

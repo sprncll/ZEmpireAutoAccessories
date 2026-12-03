@@ -19,6 +19,26 @@
     .btn-outline-danger, .btn-outline-secondary { display:inline-flex; align-items:center; gap:7px; }
     .zx-card-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
     .zx-card h6 { font-weight:700; color:#0b0b0c; margin:0; }
+    .cust-stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; margin:-8px 0 22px; }
+    .cust-stats:empty { display:none; }
+    .cust-stat { background:#fff; border:1px solid #e8ebf0; border-radius:12px; padding:12px 16px; }
+    .cust-stat .k { display:block; font-size:11.5px; font-weight:700; letter-spacing:.3px; text-transform:uppercase; color:#7b8290; }
+    .cust-stat .v { display:block; font-family:'Oswald',system-ui,sans-serif; font-weight:700; font-size:22px; color:#0b0b0c; margin-top:2px; font-variant-numeric:tabular-nums; }
+    .cust-stat .v small { font-family:inherit; font-size:13px; font-weight:600; color:#98a0ad; }
+    .cust-stat.is-owing { border-left:3px solid var(--zx-red); }
+    .cust-stat.is-owing .v { color:var(--zx-red); }
+    .hist-tabs { display:flex; flex-wrap:wrap; gap:4px; border-bottom:1px solid #eef0f4; margin-bottom:12px; }
+    .hist-tab { border:0; background:none; padding:9px 14px; font-size:13.5px; font-weight:600; color:#7b8290;
+                border-bottom:2px solid transparent; margin-bottom:-1px; }
+    .hist-tab:hover { color:#0b0b0c; }
+    .hist-tab.is-on { color:#0b0b0c; border-bottom-color:var(--zx-red); }
+    .hist-tab .n { display:inline-block; min-width:20px; padding:0 6px; margin-left:4px; border-radius:999px;
+                   background:#f1f3f7; color:#5d6472; font-size:11.5px; }
+    .hist-link { font-weight:600; color:#0b0b0c; text-decoration:none; }
+    .hist-link:hover { color:var(--zx-red); }
+    .hist-note { font-size:12px; color:#98a0ad; }
+    .hist-more { display:inline-block; margin-top:12px; font-size:13px; font-weight:600; color:var(--zx-red); text-decoration:none; }
+    .hist-more:hover { text-decoration:underline; }
 </style>
 
 <div class="cust-hero">
@@ -53,6 +73,49 @@
             </a>
         }
     </div>
+</div>
+
+@{
+    var history = ViewData["History"] as CustomerHistory ?? new CustomerHistory();
+    var tabs = new List<(string Key, string Label, int Count, List<HistoryRow> Rows, string Controller, bool Money)>();
+    if (history.JobOrders != null) tabs.Add(("jobs", "Job Orders", history.JobOrderCount, history.JobOrders, "JobOrder", false));
+    if (history.Quotations != null) tabs.Add(("quotes", "Quotations", history.QuotationCount, history.Quotations, "Quotation", true));
+    if (history.Invoices != null) tabs.Add(("invoices", "Service Invoices", history.InvoiceCount, history.Invoices, "ServiceInvoice", true));
+    if (history.Sales != null) tabs.Add(("sales", "Sales", history.SaleCount, history.Sales, "Sales", true));
+    if (history.Warranties != null) tabs.Add(("warranties", "Warranties", history.WarrantyCount, history.Warranties, "Warranty", false));
+}
+
+@* What matters at the counter, at a glance: what they owe, what is in
+   progress, what is covered - and, for an Admin, what they have spent. *@
+<div class="cust-stats">
+    @if (history.TotalSpent is { } spent)
+    {
+        <div class="cust-stat">
+            <span class="k">Total spent</span>
+            <span class="v">@Money.Peso(spent)</span>
+        </div>
+    }
+    @if (history.BalanceDue is { } due)
+    {
+        <div class="cust-stat @(due > 0 ? "is-owing" : null)">
+            <span class="k">Balance due</span>
+            <span class="v">@Money.Peso(due)</span>
+        </div>
+    }
+    @if (history.JobOrders != null)
+    {
+        <div class="cust-stat">
+            <span class="k">Open job orders</span>
+            <span class="v">@history.OpenJobOrders <small>of @history.JobOrderCount</small></span>
+        </div>
+    }
+    @if (history.Warranties != null)
+    {
+        <div class="cust-stat">
+            <span class="k">Active warranties</span>
+            <span class="v">@history.ActiveWarranties <small>of @history.WarrantyCount</small></span>
+        </div>
+    }
 </div>
 
 <div class="zx-card padded">
@@ -101,7 +164,108 @@
     }
 </div>
 
+@if (tabs.Count > 0)
+{
+    @* Everything they have had done, a tab per kind, newest first. *@
+    <div class="zx-card padded">
+        <div class="zx-card-head">
+            <h6>History</h6>
+        </div>
+        <div class="hist-tabs" role="tablist">
+            @for (var t = 0; t < tabs.Count; t++)
+            {
+                <button type="button" role="tab" class="hist-tab @(t == 0 ? "is-on" : null)" data-tab="@tabs[t].Key"
+                        aria-selected="@(t == 0 ? "true" : "false")">
+                    @tabs[t].Label <span class="n">@tabs[t].Count</span>
+                </button>
+            }
+        </div>
+
+        @for (var t = 0; t < tabs.Count; t++)
+        {
+            var tab = tabs[t];
+            <div class="hist-panel" data-panel="@tab.Key" hidden="@(t == 0 ? null : "hidden")">
+                @if (tab.Rows.Count == 0)
+                {
+                    <p class="text-muted mb-0 py-3">No @tab.Label.ToLowerInvariant() yet.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table zx-table mb-0">
+                            <thead>
+                                <tr>
+                                    <th>@(tab.Key == "warranties" ? "Covers" : "Number")</th>
+                                    <th>@(tab.Key == "warranties" ? "Starts" : "Date")</th>
+                                    <th>Status</th>
+                                    @if (tab.Money) { <th class="text-end">Total</th> }
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in tab.Rows)
+                                {
+                                    <tr>
+                                        <td>
+                                            <a asp-controller="@tab.Controller" asp-action="Details" asp-route-id="@row.Id" zx-return class="hist-link">@row.Number</a>
+                                            @if (row.Note != null) { <div class="hist-note">@row.Note</div> }
+                                        </td>
+                                        <td>@(row.Date == DateTime.MinValue ? "—" : row.Date.ToString("MMM d, yyyy"))</td>
+                                        <td><span class="status-pill @StatusTone(row.Status)">@row.Status</span></td>
+                                        @if (tab.Money) { <td class="text-end">@(row.Amount is { } amt ? Money.Peso(amt) : "—")</td> }
+                                        <td class="text-end">
+                                            <a asp-controller="@tab.Controller" asp-action="Details" asp-route-id="@row.Id" zx-return class="icon-btn" title="Open">
+                                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+                                            </a>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (tab.Count > tab.Rows.Count)
+                    {
+                        <a class="hist-more" asp-controller="@tab.Controller" asp-action="Index" asp-route-q="@Model.FullName" zx-return>
+                            See all @tab.Count @tab.Label.ToLowerInvariant() →
+                        </a>
+                    }
+                }
+            </div>
+        }
+    </div>
+}
+
 <a href="@BackLink.For(Context.Request, Url.Action("Index"))" class="back-link">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
     @BackLink.Label(Context.Request, "Back to list")
 </a>
+
+@section Scripts {
+    <script>
+        // The history tabs: one kind of document on screen at a time.
+        document.querySelectorAll('.hist-tab').forEach(function (tab) {
+            tab.addEventListener('click', function () {
+                document.querySelectorAll('.hist-tab').forEach(function (t) {
+                    var on = t === tab;
+                    t.classList.toggle('is-on', on);
+                    t.setAttribute('aria-selected', on ? 'true' : 'false');
+                });
+                document.querySelectorAll('.hist-panel').forEach(function (p) {
+                    p.hidden = p.getAttribute('data-panel') !== tab.getAttribute('data-tab');
+                });
+            });
+        });
+    </script>
+}
+
+@functions {
+    // The colour of a status, by what it means for the shop.
+    private static string StatusTone(string status) => status switch
+    {
+        "Paid" or "Completed" or "Converted" or "Active" => "is-good",
+        "Pending" or "In Progress" or "Draft" => "is-waiting",
+        "Cancelled" or "Refunded" or "Voided" or "Expired" => "is-bad",
+        "Claimed" => "is-info",
+        _ => "",
+    };
+}
