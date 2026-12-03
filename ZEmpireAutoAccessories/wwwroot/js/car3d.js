@@ -16,7 +16,9 @@ const BODY_HALF = 0.92;     // half the body's width
 const CABIN_HALF = 0.74;    // half the glass house's width
 const ROOF_Y = 72;          // roof line in drawing units
 
-const GLASS = new Set(['Front WS', '2FWS', '2RWS', 'Qtr Window', 'Rear WS', 'Sunroof']);
+// Glass gets a glassy finish; everything else is paint, plastic or lens.
+const isGlass = key => /WS$|Window|Sunroof/.test(key);
+const isLight = key => /light/i.test(key);
 
 function shapeFrom(points) {
     const s = new THREE.Shape();
@@ -54,9 +56,9 @@ function extrude(shape, half, bevel) {
 }
 
 // A four-cornered pane between two points of the side outline, across the cabin.
-function slantPane(a, b, outward) {
+function slantPane(a, b, outward, half) {
     const g = new THREE.BufferGeometry();
-    const h = CABIN_HALF - 0.04;
+    const h = half != null ? half : CABIN_HALF - 0.04;
     const ax = wx(a[0]) + outward[0], ay = wy(a[1]) + outward[1];
     const bx = wx(b[0]) + outward[0], by = wy(b[1]) + outward[1];
     const v = new Float32Array([ax, ay, -h, ax, ay, h, bx, by, h, bx, by, -h]);
@@ -137,15 +139,16 @@ export function mount(box, opts) {
     function materialFor(id, key) {
         if (!materials[id]) {
             materials[id] = new THREE.MeshStandardMaterial({
-                side: THREE.DoubleSide, roughness: GLASS.has(key) ? 0.15 : 0.45,
-                metalness: GLASS.has(key) ? 0.3 : 0.1, polygonOffset: true, polygonOffsetFactor: -2
+                side: THREE.DoubleSide, roughness: isGlass(key) || isLight(key) ? 0.15 : 0.45,
+                metalness: isGlass(key) ? 0.3 : 0.1, polygonOffset: true, polygonOffsetFactor: -2
             });
             materials[id].userData.key = key;
         }
         return materials[id];
     }
-    function addPanel(geometry, key) {
-        const id = keyPanels[key];
+    function addPanel(geometry, key, fallback) {
+        // The panel's own record, or the both-sides one it falls back to.
+        const id = keyPanels[key] != null ? keyPanels[key] : (fallback ? keyPanels[fallback] : null);
         if (id == null) { return; }                 // no such panel in the catalogue
         const mesh = new THREE.Mesh(geometry, materialFor(id, key));
         mesh.userData = { panelId: id, key: key };
@@ -159,15 +162,38 @@ export function mount(box, opts) {
         return mesh;
     }
 
+    // Each side's panels on its own flank. The car faces -x, so its left
+    // side is +z - the side the camera starts on - and its right side -z.
     for (const p of profile.panels) {
-        if (p.key === 'Front WS' || p.key === 'Rear WS') { continue; }    // drawn as slanted panes below
-        const onCabin = GLASS.has(p.key);
+        const onCabin = isGlass(p.key);
         const z = (onCabin ? CABIN_HALF : BODY_HALF) + 0.012;
-        for (const side of [-1, 1]) {
-            const g = new THREE.ShapeGeometry(shapeFrom(p.points));
-            g.translate(0, 0, side * z);
-            addPanel(g, p.key);
-        }
+        const g = new THREE.ShapeGeometry(shapeFrom(p.points));
+        g.translate(0, 0, (p.side === 'left' ? 1 : -1) * z);
+        addPanel(g, p.key, p.fallback);
+    }
+
+    // A flat panel standing across the front or back of the car, at x.
+    function facePane(x, y0, y1, z0, z1) {
+        const g = new THREE.BufferGeometry();
+        const v = new Float32Array([x, wy(y0), z0, x, wy(y0), z1, x, wy(y1), z1, x, wy(y1), z0]);
+        g.setAttribute('position', new THREE.BufferAttribute(v, 3));
+        g.setIndex([0, 1, 2, 0, 2, 3]);
+        g.computeVertexNormals();
+        return g;
+    }
+    const front = wx(70) - 0.095, rear = wx(935) + 0.095;
+    addPanel(facePane(front, 207, 245, -0.86, 0.86), 'Front Bumper');
+    addPanel(facePane(rear, 216, 245, -0.86, 0.86), 'Rear Bumper');
+    addPanel(facePane(front, 191, 204, -0.84, -0.42), 'Headlight Right');
+    addPanel(facePane(front, 191, 204, 0.42, 0.84), 'Headlight Left');
+    addPanel(facePane(rear, 198, 213, -0.84, -0.46), 'Tail Light Right');
+    addPanel(facePane(rear, 198, 213, 0.46, 0.84), 'Tail Light Left');
+
+    // Mirrors: a small block out from each door, at the foot of the windshield.
+    for (const [key, side] of [['Mirror Left', 1], ['Mirror Right', -1]]) {
+        const g = new THREE.BoxGeometry(0.26, 0.15, 0.2);
+        g.translate(wx(368), wy(132), side * (BODY_HALF + 0.1));
+        addPanel(g, key);
     }
 
     // Windshield and rear windshield: the cabin's slanted faces.
@@ -176,6 +202,12 @@ export function mount(box, opts) {
     const wsBase = [c[0], c[1]], wsTop = [c[2], c[3]], rwTop = [c[4], c[5]], rwBase = [c[6], c[7]];
     addPanel(slantPane(lerp(wsBase, wsTop, 0.06), lerp(wsBase, wsTop, 0.94), [-0.012, 0.012]), 'Front WS');
     addPanel(slantPane(lerp(rwTop, rwBase, 0.06), lerp(rwTop, rwBase, 0.94), [0.012, 0.012]), 'Rear WS');
+
+    // Hood, roof and trunk: the top faces of the body and the cabin.
+    const b = profile.body;    // ..., hood front (120,158), hood back (330,140), trunk front (700,138), trunk back (880,150), ...
+    addPanel(slantPane([b[6], b[7]], [b[8], b[9]], [0, 0.085], BODY_HALF - 0.06), 'Hood');
+    addPanel(slantPane([b[10], b[11]], [b[12], b[13]], [0, 0.085], BODY_HALF - 0.06), 'Trunk');
+    addPanel(slantPane(lerp(wsTop, rwTop, 0.04), lerp(wsTop, rwTop, 0.96), [0, 0.042]), 'Roof');
 
     // Sunroof, laid on the roof. Its top-view outline is x along the car,
     // y across it about the centre line at 430.
@@ -187,14 +219,14 @@ export function mount(box, opts) {
         shape.closePath();
         const g = new THREE.ShapeGeometry(shape);
         g.rotateX(Math.PI / 2);
-        g.translate(0, wy(ROOF_Y) + 0.045, 0);
+        g.translate(0, wy(ROOF_Y) + 0.055, 0);
         addPanel(g, 'Sunroof');
     }
 
     // --- colour ---------------------------------------------------------------
-    const base = { glass: 0x56657a, body: 0xd3d8df };
+    const base = { glass: 0x56657a, body: 0xd3d8df, light: 0xf5f7fa };
     function colourOf(tone, key) {
-        if (!tone || tone === 'NotRecorded') { return GLASS.has(key) ? base.glass : base.body; }
+        if (!tone || tone === 'NotRecorded') { return isGlass(key) ? base.glass : isLight(key) ? base.light : base.body; }
         if (tone === 'NotApplicable') { return 0xb8bec8; }
         return new THREE.Color((palette[tone] || palette.NotRecorded).stroke).getHex();
     }
@@ -209,6 +241,9 @@ export function mount(box, opts) {
         wake();
     }
     Object.keys(materials).forEach(id => setTone(id, tones[id]));
+
+    // Everything a tap can land on: the panels and the body they sit on.
+    const solids = car.children.filter(o => o.isMesh);
 
     // --- camera and controls ----------------------------------------------
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -230,8 +265,11 @@ export function mount(box, opts) {
         pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
         pointer.y = -((e.clientY - r.top) / r.height) * 2 + 1;
         ray.setFromCamera(pointer, camera);
-        const found = ray.intersectObjects(panelMeshes, false)[0];
-        return found ? found.object : null;
+        // The nearest surface the tap lands on, body included: a panel on the
+        // far side of the car is behind the body, and must not be picked
+        // through it.
+        const found = ray.intersectObjects(solids, false)[0];
+        return found && found.object.userData.panelId != null ? found.object : null;
     }
 
     function highlight(mesh, e) {

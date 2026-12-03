@@ -5,11 +5,7 @@
     // on either sets the row's condition box and notes below, and the rows
     // are what the form posts. Nothing is saved that the list could not save.
     var extras = ChecklistDiagram.Extras(Model);
-    var keyPanels = Model
-        .Select(r => new { key = WalkaroundPanels.Canonical(r.PanelName), id = r.PanelID })
-        .Where(x => x.key != null)
-        .GroupBy(x => x.key!)
-        .ToDictionary(g => g.Key, g => g.First().id);
+    var keyPanels = ChecklistDiagram.KeyPanels(Model);
 }
 
 @*
@@ -60,7 +56,7 @@
     .wa-tab { border:none; background:transparent; padding:7px 16px; border-radius:9px; font-weight:600; font-size:13.5px; color:#5d6472; }
     .wa-tab.is-on { background:#fff; color:#0b0b0c; box-shadow:0 1px 3px rgba(15,23,42,.12); }
 
-    .dg-wrap { max-width:860px; margin:0 auto; }
+    .dg-wrap { max-width:820px; margin:0 auto; }
     .car-diagram { width:100%; height:auto; display:block; user-select:none; }
     .car-diagram .dg-panel { cursor:pointer; transition:filter .12s; outline:none; }
     .car-diagram .dg-panel:hover, .car-diagram .dg-panel:focus-visible { filter:brightness(.9) drop-shadow(0 0 3px rgba(11,11,12,.35)); }
@@ -84,7 +80,7 @@
     .car3d-msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:20px; color:#5d6472; font-size:14px; }
 
     /* The picker a tap opens: the condition as buttons, the note under it. */
-    .dg-pop { position:fixed; z-index:1080; width:300px; max-width:calc(100vw - 24px); background:#fff; border-radius:14px;
+    .dg-pop { position:absolute; z-index:1080; width:300px; max-width:calc(100vw - 24px); background:#fff; border-radius:14px;
               box-shadow:0 12px 40px rgba(15,23,42,.22); padding:14px; }
     .dg-pop-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
     .dg-pop-name { font-weight:700; font-size:15px; color:#0b0b0c; }

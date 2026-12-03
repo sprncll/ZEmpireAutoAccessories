@@ -41,14 +41,47 @@
         /// </summary>
         private static readonly string[][] Order =
         {
+            // Round the outside: the front, down the left, across the back,
+            // up the right, then the top. Each side's glass, door and light is
+            // its own panel - a scratch on the left rear door is not a scratch
+            // on "the rear doors". See Spots.
             new[] { "Front WS", "Front Windshield", "Windshield" },
+            new[] { "Hood", "Bonnet" },
+            new[] { "Front Bumper" },
+            new[] { "Headlight Left" },
+            new[] { "Headlight Right" },
+            new[] { "Front Fender Left" },
+            new[] { "Mirror Left" },
+            new[] { "Front Window Left" },
+            new[] { "Front Door Left" },
+            new[] { "Rear Window Left" },
+            new[] { "Rear Door Left" },
+            new[] { "Siding Left" },
+            new[] { "Qtr Window Left" },
+            new[] { "Quarter Panel Left" },
+            new[] { "Tail Light Left" },
+            new[] { "Rear Bumper" },
+            new[] { "Tail Light Right" },
+            new[] { "Trunk", "Tailgate" },
+            new[] { "Rear WS", "Rear Windshield" },
+            new[] { "Quarter Panel Right" },
+            new[] { "Qtr Window Right" },
+            new[] { "Siding Right" },
+            new[] { "Rear Door Right" },
+            new[] { "Rear Window Right" },
+            new[] { "Front Door Right" },
+            new[] { "Front Window Right" },
+            new[] { "Mirror Right" },
+            new[] { "Front Fender Right" },
+            new[] { "Roof" },
+            new[] { "Sunroof", "Moonroof" },
+
+            // Both sides as one panel: how the price list names the glass and
+            // how a checklist recorded it before each side had its own. Kept
+            // on the sheet only where already recorded - see Walkaround.
             new[] { "2FWS", "2 FWS", "Front Windows", "2 Front Windows", "1st Row" },
             new[] { "2RWS", "2 RWS", "Rear Windows", "2 Rear Windows", "2nd Row" },
             new[] { "Qtr Window", "Quarter Window", "Qtr Glass", "Quarter Glass" },
-            new[] { "Rear WS", "Rear Windshield" },
-            new[] { "Sunroof", "Moonroof" },
-
-            // Then the bodywork, front to back, the same walk continued.
             new[] { "Front Doors" },
             new[] { "Rear Doors" },
             new[] { "Sidings" },
@@ -74,6 +107,39 @@
             "Dashboard", "Seats", "Front Seats", "Rear Seats", "Headliner", "Roof Lining",
             "Door Panels", "Door Cards", "Carpet", "Flooring", "Floor Mats",
         };
+
+        /// <summary>
+        /// The panels the condition sheet walks one by one that are never
+        /// priced or cut for: each side's glass and door, the lights, the
+        /// bodywork. Added by Database/AddChecklistPanels.sql, and kept off
+        /// every price, cut-size and line-item list.
+        /// </summary>
+        public static readonly string[] Spots =
+        {
+            "Hood", "Front Bumper", "Headlight Left", "Headlight Right",
+            "Front Fender Left", "Mirror Left", "Front Window Left", "Front Door Left",
+            "Rear Window Left", "Rear Door Left", "Siding Left", "Qtr Window Left",
+            "Quarter Panel Left", "Tail Light Left", "Rear Bumper", "Tail Light Right",
+            "Trunk", "Quarter Panel Right", "Qtr Window Right", "Siding Right",
+            "Rear Door Right", "Rear Window Right", "Front Door Right", "Front Window Right",
+            "Mirror Right", "Front Fender Right", "Roof",
+        };
+
+        /// <summary>A both-sides panel and the two it is split into on the sheet.</summary>
+        private static readonly (string Pair, string Left, string Right)[] Pairs =
+        {
+            ("2FWS", "Front Window Left", "Front Window Right"),
+            ("2RWS", "Rear Window Left", "Rear Window Right"),
+            ("Qtr Window", "Qtr Window Left", "Qtr Window Right"),
+            ("Front Doors", "Front Door Left", "Front Door Right"),
+            ("Rear Doors", "Rear Door Left", "Rear Door Right"),
+            ("Sidings", "Siding Left", "Siding Right"),
+        };
+
+        /// <summary>On the condition sheet only: the inside of the car, or one of the Spots.</summary>
+        public static bool IsChecklistOnly(string? panelName) =>
+            IsInterior(panelName)
+            || (panelName != null && Spots.Contains(panelName.Trim(), StringComparer.OrdinalIgnoreCase));
 
         public static bool IsInterior(string? panelName) =>
             panelName != null && InteriorNames.Contains(panelName.Trim(), StringComparer.OrdinalIgnoreCase);
@@ -199,7 +265,7 @@
         /// </summary>
         public static List<Panel> ForPricing(IEnumerable<Panel> all) =>
             all
-                .Where(p => !IsInterior(p.PanelName))
+                .Where(p => !IsChecklistOnly(p.PanelName))
                 .GroupBy(p => GroupKey(p.PanelName))
                 .SelectMany(group => OnePerPanel(group, NothingRecorded))
                 .OrderBy(p => IsBundle(p.PanelName) ? 1 : 0)
@@ -214,9 +280,17 @@
         public static List<Panel> Walkaround(IEnumerable<Panel> all, IEnumerable<int> alreadyRecorded)
         {
             var recorded = alreadyRecorded.ToHashSet();
+            var list = all.ToList();
 
-            return all
+            // A both-sides panel gives way to its two sides once they are in
+            // the catalogue - unless this checklist already recorded it.
+            var names = list.Select(p => Canonical(p.PanelName)).Where(n => n != null).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var split = Pairs.Where(x => names.Contains(x.Left) && names.Contains(x.Right))
+                             .Select(x => x.Pair).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            return list
                 .Where(p => !IsBundle(p.PanelName) || recorded.Contains(p.PanelID))
+                .Where(p => !split.Contains(Canonical(p.PanelName) ?? "") || recorded.Contains(p.PanelID))
                 .GroupBy(p => GroupKey(p.PanelName))
                 .SelectMany(group => OnePerPanel(group, recorded))
                 .OrderBy(p => Rank(p.PanelName))

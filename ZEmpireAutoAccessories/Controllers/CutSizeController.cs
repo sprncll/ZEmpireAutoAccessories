@@ -161,9 +161,12 @@ namespace ZEmpireAutoAccessories.Controllers
                 .OrderBy(c => c.ClassificationName)
                 .ToListAsync();
 
-            var panels = await _context.Panels
+            // Nothing is cut for the condition sheet's own panels.
+            var panels = (await _context.Panels
                 .OrderBy(p => p.PanelName)
-                .ToListAsync();
+                .ToListAsync())
+                .Where(p => !WalkaroundPanels.IsChecklistOnly(p.PanelName))
+                .ToList();
 
             var existing = _cutSizes.All()
                 .ToDictionary(s => (s.VehicleClassificationID, s.PanelID), s => s.Centimeters);

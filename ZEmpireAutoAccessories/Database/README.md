@@ -9,6 +9,7 @@
 > | `AddInvoicePayments.sql` | Down payments counted on the day they are taken; a payment history on each invoice |
 > | `AddActivityLog.sql` | Administration -> Activity Log: who changed what, and a History link on each record |
 > | `AddReorderLevels.sql` | Inventory -> Reorder at: each product's own low-stock level (5 for all until run) |
+> | `AddChecklistPanels.sql` | Vehicle checklist: every window, door, light and body panel left and right on its own |
 
 Git carries the **code**. It does not carry the SQL Server database — that
 lives on each machine. So pulling `Programmer` gives a teammate the app, and

@@ -74,6 +74,7 @@
     // --- the picker a tap opens --------------------------------------------
 
     var pop = root.querySelector('[data-pop]');
+    document.body.appendChild(pop);
     var popName = pop.querySelector('[data-pop-name]');
     var popChoices = pop.querySelector('[data-pop-choices]');
     var popNotes = pop.querySelector('[data-pop-notes]');
@@ -116,12 +117,14 @@
             p.classList.toggle('is-picked', p.dataset.panelId === openId);
         });
         pop.hidden = false;
-        // Beside the tap, kept on the screen.
+        // Beside the tap, kept on the screen - and pinned to the page rather
+        // than the window, so it scrolls with the panel it is about instead
+        // of closing (a tap near the edge scrolls the page by itself).
         var w = pop.offsetWidth, h = pop.offsetHeight;
         var left = Math.min(Math.max(12, x + 14), window.innerWidth - w - 12);
         var top = y + 14 + h > window.innerHeight - 12 ? Math.max(12, y - h - 14) : y + 14;
-        pop.style.left = left + 'px';
-        pop.style.top = top + 'px';
+        pop.style.left = (left + window.scrollX) + 'px';
+        pop.style.top = (top + window.scrollY) + 'px';
     }
 
     function close() {
@@ -151,7 +154,6 @@
         if (e.target.closest && (e.target.closest('.dg-panel') || e.target.closest('.dg-chip') || e.target.closest('[data-car3d]'))) { return; }
         close();
     });
-    window.addEventListener('scroll', function () { if (!pop.hidden) { close(); } }, { passive: true });
 
     // Taps on the drawing and on the chips for panels it has no shape for.
     root.addEventListener('click', function (e) {

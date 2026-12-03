@@ -6,8 +6,9 @@ using System.Text.Json;
 namespace ZEmpireAutoAccessories.Models
 {
     /// <summary>
-    /// The car drawn for the walkaround: a side view and a top view, each
-    /// panel a shape coloured by what was found on it. One drawing, used three
+    /// The car drawn for the walkaround: both sides and the top, each panel
+    /// - every door, window, light and piece of bodywork, left and right
+    /// apart - a shape coloured by what was found on it. One drawing, used three
     /// ways - tapped on the checklist screen, printed on the customer's copy,
     /// and extruded into the 3D car (which takes its outlines from
     /// <see cref="ProfileJson"/>), so the three can never disagree about where
@@ -18,26 +19,27 @@ namespace ZEmpireAutoAccessories.Models
     /// drawing has no shape for - the inside of the car, anything added to
     /// the catalogue later - is listed beside it instead (see Extras).
     ///
-    /// Coordinates are in a 1000 x 560 box: side view on top, front of the
-    /// car to the left; top view below, the same way round.
+    /// Coordinates are in a 1000 x 880 box: the right side on top, the car
+    /// seen from above in the middle, the left side below - the front of the
+    /// car to the left in all three, so they line up.
     /// </summary>
     public static class ChecklistDiagram
     {
-        public const string FrontWs = "Front WS";
-        public const string FrontWindows = "2FWS";
-        public const string RearWindows = "2RWS";
-        public const string QtrWindow = "Qtr Window";
-        public const string RearWs = "Rear WS";
-        public const string Sunroof = "Sunroof";
-        public const string FrontDoors = "Front Doors";
-        public const string RearDoors = "Rear Doors";
-        public const string Sidings = "Sidings";
+        /// <summary>
+        /// A shape on the drawing. Points are x,y pairs in the 1000 x 880 box.
+        /// Fallback is the both-sides panel the shape belongs to - "2FWS" for
+        /// either front window - used when the catalogue has no panel for
+        /// the side itself yet, or for a checklist recorded before it did.
+        /// </summary>
+        public sealed record Shape(string Key, string View, double[] Points, string? Label = null,
+                                   double LabelX = 0, double LabelY = 0, string? Fallback = null, string? Side = null);
 
-        /// <summary>A shape on the drawing. Points are x,y pairs in the 1000 x 560 box.</summary>
-        public sealed record Shape(string Key, string View, double[] Points, string? Label = null, double LabelX = 0, double LabelY = 0);
-
-        // --- side view ------------------------------------------------------
+        // --- side view, drawn twice -------------------------------------------
+        // Front of the car to the left in both, so they line up with the top
+        // view between them: the RIGHT side above it, the LEFT side below.
         // Ground at y=292; wheels centred at x=220 and x=770, radius 42.
+
+        private const double LeftSideOffset = 584;
 
         private static readonly double[] SideBody =
         {
@@ -47,34 +49,92 @@ namespace ZEmpireAutoAccessories.Models
         /// <summary>The glass house in side view: windshield base, roof, rear windshield base.</summary>
         private static readonly double[] SideCabin = { 334,142, 432,72, 688,72, 812,142 };
 
-        public static readonly IReadOnlyList<Shape> Shapes = new[]
-        {
-            // side view
-            new Shape(FrontWs, "side", new double[] { 338,140, 352,140, 444,76, 432,76 }),
-            new Shape(FrontWindows, "side", new double[] { 452,80, 560,80, 560,134, 372,134 }, "Front window", 486, 116),
-            new Shape(RearWindows, "side", new double[] { 574,80, 666,80, 700,112, 700,134, 574,134 }, "Rear window", 636, 116),
-            new Shape(QtrWindow, "side", new double[] { 712,104, 756,134, 712,134 }),
-            new Shape(RearWs, "side", new double[] { 690,76, 704,76, 812,140, 796,140 }),
-            new Shape(FrontDoors, "side", new double[] { 366,146, 566,146, 566,232, 372,232, 362,190 }, "Front door", 466, 194),
-            new Shape(RearDoors, "side", new double[] { 571,146, 724,146, 732,180, 724,232, 571,232 }, "Rear door", 648, 194),
-            new Shape(Sidings, "side", new double[] { 268,236, 724,236, 724,246, 268,246 }, "Sidings", 496, 262),
+        /// <summary>Points round the top of a wheel arch, from its back edge to its front.</summary>
+        private static double[] Arch(double cx) =>
+            Enumerable.Range(1, 17).SelectMany(i =>
+            {
+                var a = i * 10 * Math.PI / 180;
+                return new[] { Math.Round(cx + 47 * Math.Cos(a), 1), Math.Round(250 - 47 * Math.Sin(a), 1) };
+            }).ToArray();
 
-            // top view - the roof and glass seen from above
-            new Shape(FrontWs, "top", new double[] { 330,352, 420,368, 420,492, 330,508 }, "Windshield", 375, 434),
-            new Shape(Sunroof, "top", new double[] { 486,398, 604,398, 604,462, 486,462 }, "Sunroof", 545, 434),
-            new Shape(RearWs, "top", new double[] { 696,368, 800,354, 800,506, 696,492 }, "Rear WS", 748, 434),
-            new Shape(FrontWindows, "top", new double[] { 424,360, 560,356, 560,364, 424,370 }),
-            new Shape(FrontWindows, "top", new double[] { 424,490, 560,496, 560,504, 424,500 }),
-            new Shape(RearWindows, "top", new double[] { 574,356, 690,358, 690,366, 574,364 }),
-            new Shape(RearWindows, "top", new double[] { 574,496, 690,494, 690,502, 574,504 }),
+        private static double[] Join(params double[][] parts) => parts.SelectMany(x => x).ToArray();
+
+        /// <summary>One side's panels, in the side view's own coordinates. {0} is Left or Right.</summary>
+        private static readonly (string Key, double[] Points, string? Label, double LX, double LY, string? Fallback)[] SideTemplate =
+        {
+            ("Front Window {0}", new double[] { 452,80, 560,80, 560,134, 372,134 }, "Front window", 486, 116, "2FWS"),
+            ("Rear Window {0}", new double[] { 574,80, 666,80, 700,112, 700,134, 574,134 }, "Rear window", 636, 116, "2RWS"),
+            ("Qtr Window {0}", new double[] { 712,104, 756,134, 712,134 }, null, 0, 0, "Qtr Window"),
+            ("Front Door {0}", new double[] { 366,146, 566,146, 566,232, 372,232, 362,190 }, "Front door", 466, 194, "Front Doors"),
+            ("Rear Door {0}", new double[] { 571,146, 722,146, 730,180, 722,232, 571,232 }, "Rear door", 648, 194, "Rear Doors"),
+            ("Siding {0}", new double[] { 268,236, 722,236, 722,246, 268,246 }, "Siding", 496, 264, "Sidings"),
+            ("Front Fender {0}", Join(new double[] { 100,168, 120,162, 330,146, 358,146, 358,190, 366,232, 268,236 }, Arch(220), new double[] { 172,236, 100,236, 100,204 }), "Fender", 232, 186, null),
+            ("Quarter Panel {0}", Join(new double[] { 728,146, 880,152, 912,166, 916,200, 916,236, 818,236 }, Arch(770), new double[] { 722,236, 728,232, 736,180 }), "Qtr panel", 866, 206, null),
+            ("Mirror {0}", new double[] { 354,124, 378,120, 384,136, 358,140 }, null, 0, 0, null),
+            ("Headlight {0}", new double[] { 72,192, 98,174, 100,200, 72,202 }, null, 0, 0, null),
+            ("Tail Light {0}", new double[] { 914,166, 930,190, 932,204, 916,200 }, null, 0, 0, null),
         };
+
+        /// <summary>Panels that show in both side views: there is one of each.</summary>
+        private static readonly (string Key, double[] Points)[] SideShared =
+        {
+            ("Front WS", new double[] { 338,140, 352,140, 444,76, 432,76 }),
+            ("Rear WS", new double[] { 690,76, 704,76, 812,140, 796,140 }),
+            ("Front Bumper", new double[] { 70,206, 98,206, 98,245, 70,245 }),
+            ("Rear Bumper", new double[] { 918,206, 935,206, 935,245, 918,245 }),
+        };
+
+        private static double[] Shift(double[] p, double dy) =>
+            p.Select((v, i) => i % 2 == 1 ? v + dy : v).ToArray();
+
+        // --- top view -----------------------------------------------------------
+        // Looking down with the front to the left, the car's RIGHT side is the
+        // top edge and its LEFT side the bottom - the same way round as the
+        // side views above and below it.
 
         private static readonly double[] TopBody =
         {
             110,334, 880,340, 920,350, 938,400, 938,460, 920,510, 880,520, 110,526, 74,516, 60,470, 60,390, 74,344
         };
 
-        private static readonly double[] TopRoof = { 424,370, 692,366, 692,494, 424,490 };
+        private static readonly Shape[] TopShapes =
+        {
+            new("Front Bumper", "top", new double[] { 74,346, 98,344, 98,516, 74,514, 60,470, 60,390 }),
+            new("Hood", "top", new double[] { 102,346, 326,352, 326,508, 102,514 }, "Hood", 214, 434),
+            new("Front WS", "top", new double[] { 330,352, 420,368, 420,492, 330,508 }, "Windshield", 375, 434),
+            new("Roof", "top", new double[] { 424,372, 692,368, 692,492, 424,488 }, "Roof", 648, 434),
+            new("Sunroof", "top", new double[] { 486,398, 604,398, 604,462, 486,462 }, "Sunroof", 545, 434),
+            new("Rear WS", "top", new double[] { 696,368, 800,354, 800,506, 696,492 }, "Rear WS", 748, 434),
+            new("Trunk", "top", new double[] { 804,354, 876,344, 876,516, 804,506 }, "Trunk", 840, 434),
+            new("Rear Bumper", "top", new double[] { 880,342, 920,352, 936,400, 936,460, 920,508, 880,518 }),
+            new("Headlight Right", "top", new double[] { 64,374, 82,352, 96,356, 80,382 }, Side: "Right"),
+            new("Headlight Left", "top", new double[] { 64,486, 82,508, 96,504, 80,478 }, Side: "Left"),
+            new("Tail Light Right", "top", new double[] { 932,382, 920,356, 906,358, 914,386 }, Side: "Right"),
+            new("Tail Light Left", "top", new double[] { 932,478, 920,504, 906,502, 914,474 }, Side: "Left"),
+            new("Mirror Right", "top", new double[] { 404,338, 420,322, 432,324, 424,342 }, Side: "Right"),
+            new("Mirror Left", "top", new double[] { 404,522, 420,538, 432,536, 424,518 }, Side: "Left"),
+            new("Front Window Right", "top", new double[] { 424,360, 560,356, 560,366, 424,370 }, Fallback: "2FWS", Side: "Right"),
+            new("Rear Window Right", "top", new double[] { 574,356, 690,358, 690,366, 574,366 }, Fallback: "2RWS", Side: "Right"),
+            new("Front Window Left", "top", new double[] { 424,490, 560,494, 560,504, 424,500 }, Fallback: "2FWS", Side: "Left"),
+            new("Rear Window Left", "top", new double[] { 574,494, 690,494, 690,502, 574,504 }, Fallback: "2RWS", Side: "Left"),
+        };
+
+        public static readonly IReadOnlyList<Shape> Shapes = BuildShapes();
+
+        private static List<Shape> BuildShapes()
+        {
+            var shapes = new List<Shape>();
+            foreach (var (side, dy, view) in new[] { ("Right", 0d, "right"), ("Left", LeftSideOffset, "left") })
+            {
+                foreach (var (key, points) in SideShared)
+                    shapes.Add(new Shape(key, view, Shift(points, dy)));
+                foreach (var t in SideTemplate)
+                    shapes.Add(new Shape(string.Format(t.Key, side), view, Shift(t.Points, dy),
+                        t.Label, t.LX, t.LY + dy, t.Fallback, side));
+            }
+            shapes.AddRange(TopShapes);
+            return shapes;
+        }
 
         // --- colours, the same as the dots on the panel list -----------------
 
@@ -95,21 +155,70 @@ namespace ZEmpireAutoAccessories.Models
 
         /// <summary>
         /// The outlines the 3D car is extruded from: the body and cabin in side
-        /// view and every side-view panel, in the same coordinates.
+        /// view and each side's panels, in the same coordinates.
         /// </summary>
         public static string ProfileJson() => JsonSerializer.Serialize(new
         {
             body = SideBody,
             cabin = SideCabin,
-            panels = Shapes.Where(s => s.View == "side").Select(s => new { key = s.Key, points = s.Points }),
-            sunroof = Shapes.First(s => s.Key == Sunroof && s.View == "top").Points,
+            panels = SideTemplate
+                .Where(t => !t.Key.StartsWith("Mirror") && !t.Key.StartsWith("Headlight") && !t.Key.StartsWith("Tail Light"))
+                .SelectMany(t => new[] { "Left", "Right" }.Select(side => new
+                {
+                    key = string.Format(t.Key, side), fallback = t.Fallback, side = side.ToLowerInvariant(), points = t.Points
+                })),
+            sunroof = TopShapes.First(s => s.Key == "Sunroof").Points,
         });
 
         /// <summary>Panels on the walk that the drawing has no shape for.</summary>
         public static List<WalkaroundRow> Extras(IEnumerable<WalkaroundRow> rows)
         {
-            var drawn = Shapes.Select(s => s.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            return rows.Where(r => !drawn.Contains(WalkaroundPanels.Canonical(r.PanelName) ?? "")).ToList();
+            var list = rows.ToList();
+            var byKey = Index(list);
+            var drawn = new HashSet<int>();
+            foreach (var shape in Shapes)
+                if (Resolve(byKey, shape) is { } row)
+                    drawn.Add(row.PanelID);
+            return list.Where(r => !drawn.Contains(r.PanelID)).ToList();
+        }
+
+        private static Dictionary<string, WalkaroundRow> Index(IEnumerable<WalkaroundRow> rows)
+        {
+            var byKey = new Dictionary<string, WalkaroundRow>(StringComparer.OrdinalIgnoreCase);
+            foreach (var row in rows)
+            {
+                var key = WalkaroundPanels.Canonical(row.PanelName) ?? row.PanelName;
+                if (!byKey.ContainsKey(key))
+                    byKey[key] = row;
+            }
+            return byKey;
+        }
+
+        /// <summary>
+        /// The row a shape stands for. Its own panel once that has anything
+        /// recorded; otherwise the both-sides panel it belongs to, when this
+        /// checklist has one (one recorded before each side had its own, or a
+        /// catalogue without the sides yet); otherwise its own, empty.
+        /// </summary>
+        private static WalkaroundRow? Resolve(Dictionary<string, WalkaroundRow> byKey, Shape shape)
+        {
+            byKey.TryGetValue(shape.Key, out var own);
+            if (own != null && own.Tone != ConditionTone.NotRecorded)
+                return own;
+            if (shape.Fallback != null && byKey.TryGetValue(shape.Fallback, out var pair))
+                return pair;
+            return own;
+        }
+
+        /// <summary>For the 3D car: each key the drawing knows, to the panel it records on.</summary>
+        public static Dictionary<string, int> KeyPanels(IEnumerable<WalkaroundRow> rows)
+        {
+            var byKey = Index(rows);
+            var map = new Dictionary<string, int>();
+            foreach (var shape in Shapes)
+                if (!map.ContainsKey(shape.Key) && Resolve(byKey, shape) is { } row)
+                    map[shape.Key] = row.PanelID;
+            return map;
         }
 
         /// <summary>
@@ -120,53 +229,40 @@ namespace ZEmpireAutoAccessories.Models
         /// </summary>
         public static string Svg(IEnumerable<WalkaroundRow> rows, bool interactive)
         {
-            var byKey = new Dictionary<string, WalkaroundRow>(StringComparer.OrdinalIgnoreCase);
-            foreach (var row in rows)
-            {
-                var key = WalkaroundPanels.Canonical(row.PanelName);
-                if (key != null && !byKey.ContainsKey(key))
-                    byKey[key] = row;
-            }
+            var byKey = Index(rows);
 
             var sb = new StringBuilder();
-            sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1000 560\" class=\"car-diagram\" role=\"img\" aria-label=\"Car diagram\">");
+            sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1000 880\" class=\"car-diagram\" role=\"img\" aria-label=\"Car diagram\">");
 
             // view captions
-            Text(sb, 30, 32, "SIDE", 15, "#7b8290", "start", bold: true);
+            Text(sb, 30, 32, "RIGHT SIDE", 15, "#7b8290", "start", bold: true);
             Text(sb, 30, 326, "TOP", 15, "#7b8290", "start", bold: true);
+            Text(sb, 30, 32 + LeftSideOffset, "LEFT SIDE", 15, "#7b8290", "start", bold: true);
             Text(sb, 70, 312, "FRONT", 12, "#9aa2ae", "start");
             Text(sb, 935, 312, "REAR", 12, "#9aa2ae", "end");
+            Text(sb, 500, 330, "right side", 11, "#9aa2ae", "middle");
+            Text(sb, 500, 545, "left side", 11, "#9aa2ae", "middle");
 
-            // side view: body, cabin, wheels
-            Poly(sb, SideBody, "#f4f5f7", "#5d6472", 2.5);
-            Poly(sb, SideCabin, "#e9ebef", "#5d6472", 2.5);
-            foreach (var cx in new[] { 220, 770 })
+            foreach (var dy in new[] { 0d, LeftSideOffset })
             {
-                sb.Append($"<circle cx=\"{cx}\" cy=\"250\" r=\"44\" fill=\"#ffffff\" stroke=\"#ffffff\" stroke-width=\"6\"/>");
-                sb.Append($"<circle cx=\"{cx}\" cy=\"250\" r=\"40\" fill=\"#2b2f36\"/>");
-                sb.Append($"<circle cx=\"{cx}\" cy=\"250\" r=\"18\" fill=\"#c7ccd4\"/>");
+                Poly(sb, Shift(SideBody, dy), "#f4f5f7", "#5d6472", 2.5);
+                Poly(sb, Shift(SideCabin, dy), "#e9ebef", "#5d6472", 2.5);
+                foreach (var cx in new[] { 220, 770 })
+                {
+                    var cy = (250 + dy).ToString(CultureInfo.InvariantCulture);
+                    sb.Append($"<circle cx=\"{cx}\" cy=\"{cy}\" r=\"40\" fill=\"#2b2f36\"/>");
+                    sb.Append($"<circle cx=\"{cx}\" cy=\"{cy}\" r=\"18\" fill=\"#c7ccd4\"/>");
+                }
+                var gy = (292 + dy).ToString(CultureInfo.InvariantCulture);
+                sb.Append($"<line x1=\"40\" y1=\"{gy}\" x2=\"960\" y2=\"{gy}\" stroke=\"#d6d9df\" stroke-width=\"2\"/>");
             }
-            sb.Append("<line x1=\"40\" y1=\"292\" x2=\"960\" y2=\"292\" stroke=\"#d6d9df\" stroke-width=\"2\"/>");
 
-            // top view: body and roof
             Poly(sb, TopBody, "#f4f5f7", "#5d6472", 2.5);
-            Poly(sb, TopRoof, "#e9ebef", "#5d6472", 2);
-            // mirrors
-            Poly(sb, new double[] { 404,338, 420,322, 432,324, 424,342 }, "#e9ebef", "#5d6472", 2);
-            Poly(sb, new double[] { 404,522, 420,538, 432,536, 424,518 }, "#e9ebef", "#5d6472", 2);
-            // headlights and tail lights
-            Poly(sb, new double[] { 66,372, 84,352, 96,356, 80,380 }, "#ffffff", "#9aa2ae", 1.5);
-            Poly(sb, new double[] { 66,488, 84,508, 96,504, 80,480 }, "#ffffff", "#9aa2ae", 1.5);
-            Poly(sb, new double[] { 930,380, 920,356, 908,358, 916,384 }, "#fecaca", "#9aa2ae", 1.5);
-            Poly(sb, new double[] { 930,480, 920,504, 908,502, 916,476 }, "#fecaca", "#9aa2ae", 1.5);
 
-            // panels
             foreach (var shape in Shapes)
             {
-                byKey.TryGetValue(shape.Key, out var row);
-                var paint = PaintFor(row?.Tone ?? ConditionTone.NotRecorded);
+                var row = Resolve(byKey, shape);
                 var points = Points(shape.Points);
-                var dash = paint.Dashed ? " stroke-dasharray=\"6 4\"" : "";
 
                 if (row == null)
                 {
@@ -174,6 +270,8 @@ namespace ZEmpireAutoAccessories.Models
                     continue;
                 }
 
+                var paint = PaintFor(row.Tone);
+                var dash = paint.Dashed ? " stroke-dasharray=\"6 4\"" : "";
                 var title = WebUtility.HtmlEncode(row.PanelName + (string.IsNullOrWhiteSpace(row.Condition) ? "" : ": " + row.Condition));
                 var attrs = interactive
                     ? $" class=\"dg-panel\" data-panel-id=\"{row.PanelID}\" data-key=\"{WebUtility.HtmlEncode(shape.Key)}\" tabindex=\"0\" role=\"button\""

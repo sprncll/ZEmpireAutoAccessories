@@ -304,7 +304,10 @@ namespace ZEmpireAutoAccessories.Controllers
                 "VehicleClassificationID", "ClassificationName", pricing?.VehicleClassificationID);
 
             ViewData["PanelID"] = new SelectList(
-                await _context.Panels.OrderBy(p => p.PanelName).ToListAsync(),
+                // The condition sheet's own panels - each side's door, the
+                // lights, the inside - are never priced. See WalkaroundPanels.
+                (await _context.Panels.OrderBy(p => p.PanelName).ToListAsync())
+                    .Where(p => !WalkaroundPanels.IsChecklistOnly(p.PanelName) || p.PanelID == pricing?.PanelID),
                 "PanelID", "PanelName", pricing?.PanelID);
         }
     }
