@@ -7,6 +7,7 @@
     var inactive = ViewData["Inactive"] as bool? ?? false;
     var inactiveCount = ViewData["InactiveCount"] as int? ?? 0;
     var success = TempData["Success"] as string;
+    var costs = AppRoles.CanSeeCosts(User);
 }
 
 @section Styles {
@@ -51,7 +52,7 @@
                     <th>Contact</th>
                     <th class="num">Deliveries</th>
                     <th class="num">Last delivery</th>
-                    <th class="num">Bought</th>
+                    @if (costs) { <th class="num">Bought</th> }
                 </tr>
             </thead>
             <tbody>
@@ -72,7 +73,7 @@
                         </td>
                         <td class="num">@r.Deliveries</td>
                         <td class="num">@(r.LastDelivery?.ToString("MMM d, yyyy") ?? "—")</td>
-                        <td class="num fw-semibold">@(r.Bought > 0 ? Money.Peso(r.Bought) : "—")</td>
+                        @if (costs) { <td class="num fw-semibold">@(r.Bought > 0 ? Money.Peso(r.Bought) : "—")</td> }
                     </tr>
                 }
                 @if (!Model.Any())

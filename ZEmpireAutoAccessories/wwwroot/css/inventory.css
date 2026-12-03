@@ -285,3 +285,6 @@ th.num { text-align: right; }
 .reorder-table { table-layout: fixed; }
 .reorder-table th:nth-child(n+2) { width: 12%; }
 @media (max-width: 767.98px) { .reorder-table { table-layout: auto; } .reorder-table th:nth-child(n+2) { width: auto; } }
+
+/* A cell hidden for someone who may not see costs stays hidden in the phone layout too. */
+.dl-lines td[hidden], .dl-lines th[hidden] { display: none !important; }

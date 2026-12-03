@@ -8,6 +8,7 @@
     var ledgerReady = ViewData["LedgerReady"] as bool? ?? false;
     var total = Model.Sum(r => r.OrderValue ?? 0);
     var uncosted = Model.Count(r => r.UnitCost == null);
+    var costs = AppRoles.CanSeeCosts(User);
     var groups = Model.GroupBy(r => (r.LastSupplierID, r.LastSupplierName)).ToList();
 
     string Lasts(ReorderSuggestion r)
@@ -46,11 +47,22 @@
         <div class="inv-tile-figure">@Model.Count</div>
         <div class="inv-tile-sub">@Model.Count(r => r.StockOnHand <= 0) already out</div>
     </div>
-    <div class="inv-tile is-ink">
-        <div class="inv-tile-label">Estimated cost</div>
-        <div class="inv-tile-figure">@Money.Peso(total)</div>
-        <div class="inv-tile-sub">@(uncosted > 0 ? $"{uncosted} without a unit cost" : "At the last cost paid")</div>
-    </div>
+    @if (costs)
+    {
+        <div class="inv-tile is-ink">
+            <div class="inv-tile-label">Estimated cost</div>
+            <div class="inv-tile-figure">@Money.Peso(total)</div>
+            <div class="inv-tile-sub">@(uncosted > 0 ? $"{uncosted} without a unit cost" : "At the last cost paid")</div>
+        </div>
+    }
+    else
+    {
+        <div class="inv-tile is-ink">
+            <div class="inv-tile-label">Low, still in stock</div>
+            <div class="inv-tile-figure">@Model.Count(r => r.StockOnHand > 0)</div>
+            <div class="inv-tile-sub">Order before they run out</div>
+        </div>
+    }
     <div class="inv-tile is-warn">
         <div class="inv-tile-label">Suppliers</div>
         <div class="inv-tile-figure">@groups.Count(g => g.Key.LastSupplierID != null)</div>
@@ -90,7 +102,7 @@
                         <text>No supplier on record</text>
                     }
                 </h6>
-                <div class="small text-muted">@g.Count() product@(g.Count() == 1 ? "" : "s")@(groupTotal > 0 ? " · about " + Money.Peso(groupTotal) : "")</div>
+                <div class="small text-muted">@g.Count() product@(g.Count() == 1 ? "" : "s")@(costs && groupTotal > 0 ? " · about " + Money.Peso(groupTotal) : "")</div>
             </div>
             @if (ledgerReady)
             {
@@ -110,7 +122,7 @@
                         <th class="num">Uses</th>
                         <th class="num">Lasts</th>
                         <th class="num">Order</th>
-                        <th class="num">Est. cost</th>
+                        @if (costs) { <th class="num">Est. cost</th> }
                     </tr>
                 </thead>
                 <tbody>
@@ -129,7 +141,7 @@
                             <td class="num">@(r.DailyUse <= 0 ? "—" : (r.SoldByLength ? r.DailyUse * 7 / 100m : r.DailyUse * 7) >= 1 ? (r.SoldByLength ? UnitOfMeasure.Describe(r.DailyUse * 7, true) : (r.DailyUse * 7).ToString("0.#")) + " /wk" : (r.SoldByLength ? UnitOfMeasure.Describe(r.DailyUse * 30, true) : (r.DailyUse * 30).ToString("0.#")) + " /mo")</td>
                             <td class="num"><span class="days-left @(r.StockOnHand <= 0 || r.DaysLeft < 7 ? "is-urgent" : r.DaysLeft < 21 ? "is-soon" : null)">@Lasts(r)</span></td>
                             <td class="num"><span class="qty-in">@od.Value</span><span class="unit">@od.Unit</span></td>
-                            <td class="num">@(r.OrderValue != null ? Money.Peso(r.OrderValue.Value) : "—")</td>
+                            @if (costs) { <td class="num">@(r.OrderValue != null ? Money.Peso(r.OrderValue.Value) : "—")</td> }
                         </tr>
                     }
                 </tbody>

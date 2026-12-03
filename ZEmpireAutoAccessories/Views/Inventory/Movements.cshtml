@@ -21,6 +21,10 @@
     var outValue = ViewData["OutValue"] as decimal? ?? 0;
     var usedValue = ViewData["UsedValue"] as decimal? ?? 0;
     var lossValue = ViewData["LossValue"] as decimal? ?? 0;
+    var usedCount = ViewData["UsedCount"] as int? ?? 0;
+    var lossCount = ViewData["LossCount"] as int? ?? 0;
+    var costs = AppRoles.CanSeeCosts(User);
+    string Moves(int n) => n + " movement" + (n == 1 ? "" : "s");
 
     var today = PhTime.Now.Date;
     var ranges = new (string Label, DateTime From, DateTime To)[]
@@ -95,22 +99,22 @@
     <a class="inv-tile is-good @(dir == "IN" ? "is-on" : null)" href="@(Link(new { dir = dir == "IN" ? null : "IN", page = (int?)null }))">
         <div class="inv-tile-label">Stock in</div>
         <div class="inv-tile-figure">@inCount<small>movement@(inCount == 1 ? "" : "s")</small></div>
-        <div class="inv-tile-sub">@(inValue > 0 ? Money.Peso(inValue) + " received" : "—")</div>
+        <div class="inv-tile-sub">@(costs && inValue > 0 ? Money.Peso(inValue) + " received" : "Into stock")</div>
     </a>
     <a class="inv-tile is-bad @(dir == "OUT" ? "is-on" : null)" href="@(Link(new { dir = dir == "OUT" ? null : "OUT", page = (int?)null }))">
         <div class="inv-tile-label">Stock out</div>
         <div class="inv-tile-figure">@outCount<small>movement@(outCount == 1 ? "" : "s")</small></div>
-        <div class="inv-tile-sub">@(outValue > 0 ? Money.Peso(outValue) + " at cost" : "—")</div>
+        <div class="inv-tile-sub">@(costs && outValue > 0 ? Money.Peso(outValue) + " at cost" : "Out of stock")</div>
     </a>
     <div class="inv-tile is-info">
         <div class="inv-tile-label">Used on jobs &amp; sales</div>
-        <div class="inv-tile-figure">@Money.Peso(usedValue)</div>
-        <div class="inv-tile-sub">Cost of what went into work</div>
+        <div class="inv-tile-figure">@(costs ? Money.Peso(usedValue) : Moves(usedCount))</div>
+        <div class="inv-tile-sub">@(costs ? "Cost of what went into work" : "Jobs and counter sales")</div>
     </div>
     <a class="inv-tile is-warn @(reason == StockReasons.Damaged ? "is-on" : null)" href="@(Link(new { reason = reason == StockReasons.Damaged ? null : StockReasons.Damaged, dir = (string?)null }))">
         <div class="inv-tile-label">Damaged / waste</div>
-        <div class="inv-tile-figure">@Money.Peso(lossValue)</div>
-        <div class="inv-tile-sub">Written off at cost</div>
+        <div class="inv-tile-figure">@(costs ? Money.Peso(lossValue) : Moves(lossCount))</div>
+        <div class="inv-tile-sub">@(costs ? "Written off at cost" : "Written off")</div>
     </a>
 </div>
 
@@ -181,8 +185,11 @@
                     <th>Product</th>
                     <th>Movement</th>
                     <th class="num">Quantity</th>
-                    <th class="num mv-hide-sm">Unit cost</th>
-                    <th class="num">Value</th>
+                    @if (costs)
+                    {
+                        <th class="num mv-hide-sm">Unit cost</th>
+                        <th class="num">Value</th>
+                    }
                     <th class="mv-hide-sm">Note</th>
                     <th class="mv-hide-sm">By</th>
                 </tr>
@@ -199,8 +206,11 @@
                         </td>
                         <td><partial name="_MoveReason" model="m" /></td>
                         <td class="num"><span class="@(m.IsIn ? "qty-in" : "qty-out")">@(m.IsIn ? "+" : "−")@q.Value</span><span class="unit">@q.Unit</span></td>
-                        <td class="num mv-hide-sm">@(m.UnitCost != null ? Money.Peso(m.UnitCost.Value) : "—")</td>
-                        <td class="num fw-semibold">@(m.Value != null ? Money.Peso(m.Value.Value) : "—")</td>
+                        @if (costs)
+                        {
+                            <td class="num mv-hide-sm">@(m.UnitCost != null ? Money.Peso(m.UnitCost.Value) : "—")</td>
+                            <td class="num fw-semibold">@(m.Value != null ? Money.Peso(m.Value.Value) : "—")</td>
+                        }
                         <td class="mv-hide-sm"><div class="mv-note">@m.Note</div></td>
                         <td class="mv-hide-sm small text-nowrap">@m.User</td>
                     </tr>
@@ -208,7 +218,7 @@
                 @if (!Model.Any())
                 {
                     <tr>
-                        <td colspan="8" class="inv-empty">
+                        <td colspan="@(costs ? 8 : 6)" class="inv-empty">
                             <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
                             <h5>No movements</h5>
                             Nothing matches these filters between @from.ToString("MMM d") and @to.ToString("MMM d, yyyy").

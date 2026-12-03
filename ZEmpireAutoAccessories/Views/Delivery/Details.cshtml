@@ -6,6 +6,7 @@
     var lines = ViewData["Lines"] as List<StockMovementRow> ?? new();
     var success = TempData["Success"] as string;
     var total = lines.Sum(l => l.Value ?? 0);
+    var costs = AppRoles.CanSeeCosts(User);
 }
 
 @section Styles {
@@ -50,9 +51,9 @@
         </dl>
     </section>
     <section class="inv-panel">
-        <h6>Total cost</h6>
-        <div class="inv-big">@Money.Peso(total)</div>
-        <div class="small text-muted mt-1">@lines.Count product@(lines.Count == 1 ? "" : "s")@(lines.Any(l => l.UnitCost == null) ? " · some without a cost" : "")</div>
+        <h6>@(costs ? "Total cost" : "Products")</h6>
+        <div class="inv-big">@(costs ? Money.Peso(total) : lines.Count.ToString())</div>
+        <div class="small text-muted mt-1">@lines.Count product@(lines.Count == 1 ? "" : "s")@(costs && lines.Any(l => l.UnitCost == null) ? " · some without a cost" : "")</div>
     </section>
     <section class="inv-panel">
         <h6>Notes</h6>
@@ -67,8 +68,11 @@
                 <tr>
                     <th>Product</th>
                     <th class="num">Received</th>
-                    <th class="num">Unit cost</th>
-                    <th class="num">Line total</th>
+                    @if (costs)
+                    {
+                        <th class="num">Unit cost</th>
+                        <th class="num">Line total</th>
+                    }
                 </tr>
             </thead>
             <tbody>
@@ -81,17 +85,23 @@
                             <div class="prod-sub">@l.CategoryName</div>
                         </td>
                         <td class="num"><span class="qty-in">+@q.Value</span><span class="unit">@q.Unit</span></td>
-                        <td class="num">@(l.UnitCost != null ? Money.Peso(l.UnitCost.Value) + (l.SoldByLength ? " /m" : " /pc") : "—")</td>
-                        <td class="num fw-semibold">@(l.Value != null ? Money.Peso(l.Value.Value) : "—")</td>
+                        @if (costs)
+                        {
+                            <td class="num">@(l.UnitCost != null ? Money.Peso(l.UnitCost.Value) + (l.SoldByLength ? " /m" : " /pc") : "—")</td>
+                            <td class="num fw-semibold">@(l.Value != null ? Money.Peso(l.Value.Value) : "—")</td>
+                        }
                     </tr>
                 }
             </tbody>
+            @if (costs)
+            {
             <tfoot>
                 <tr>
                     <td colspan="3" class="text-end">Total</td>
                     <td class="num">@Money.Peso(total)</td>
                 </tr>
             </tfoot>
+            }
         </table>
     </div>
 </div>

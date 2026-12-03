@@ -10,6 +10,8 @@
     if (!table || !pop || table.getAttribute('data-ledger') !== '1') { return; }
 
     var reasons = JSON.parse(table.getAttribute('data-reasons') || '{}');
+    // Costs are the owner's: the field is not offered to anyone else.
+    var costsAllowed = table.getAttribute('data-costs') === '1';
     document.body.appendChild(pop);
 
     var title = document.getElementById('movePopTitle');
@@ -31,7 +33,7 @@
     function syncCost() {
         // What a delivery cost is worth asking; a customer's return is not.
         var r = chosen();
-        costWrap.hidden = !(current && current.dir === 'IN' && (r === 'Delivery' || r === 'Opening'));
+        costWrap.hidden = !(costsAllowed && current && current.dir === 'IN' && (r === 'Delivery' || r === 'Opening'));
     }
 
     function buildReasons(dir) {

@@ -7,6 +7,7 @@
     var choices = ViewData["Choices"] as List<DeliveryController.ProductChoice> ?? new();
     var draft = ViewData["Draft"] as List<DeliveryController.DraftLine> ?? new();
     var suppliers = ViewData["Suppliers"] as List<Supplier> ?? new();
+    var costs = AppRoles.CanSeeCosts(User);
     if (draft.Count == 0) { draft.Add(new DeliveryController.DraftLine(0, "", "", "")); }
 }
 
@@ -30,7 +31,7 @@
 <div class="zx-page-head">
     <h1>Receive delivery</h1>
 </div>
-<p class="zx-page-sub">Everything on one supplier receipt, in one go. Each line is stocked in with its cost, and that cost becomes the product's cost from now on.</p>
+<p class="zx-page-sub">Everything on one supplier receipt, in one go.@(costs ? " Each line is stocked in with its cost, and that cost becomes the product's cost from now on." : " The owner enters what it cost.")</p>
 
 <partial name="_InventoryNav" model="@("deliveries")" />
 
@@ -79,8 +80,11 @@
                     <tr>
                         <th>Product</th>
                         <th>Quantity</th>
-                        <th>Unit cost</th>
-                        <th class="text-end">Line total</th>
+                        @if (costs)
+                        {
+                            <th>Unit cost</th>
+                            <th class="text-end">Line total</th>
+                        }
                         <th></th>
                     </tr>
                 </thead>
@@ -98,7 +102,7 @@
                                             {
                                                 var stock = UnitOfMeasure.Split(c.StockOnHand, c.SoldByLength);
                                                 <option value="@c.ProductID" selected="@(c.ProductID == d.ProductID)"
-                                                        data-roll="@(c.SoldByLength ? "1" : "0")" data-cost="@c.UnitCost?.ToString("0.00")"
+                                                        data-roll="@(c.SoldByLength ? "1" : "0")" data-cost="@(costs ? c.UnitCost?.ToString("0.00") : null)"
                                                         data-stock="@stock.Value @stock.Unit">@c.ProductName</option>
                                             }
                                         </optgroup>
@@ -118,11 +122,11 @@
                                     <span class="input-group-text dl-pcs">pcs</span>
                                 </div>
                             </td>
-                            <td class="dl-cost">
-                                <input type="text" inputmode="decimal" name="unitCost" class="form-control dl-c" value="@d.UnitCost" placeholder="₱ 0.00" aria-label="Unit cost" />
+                            <td class="dl-cost" @(costs ? null : "hidden")>
+                                <input type="text" inputmode="decimal" name="unitCost" class="form-control dl-c" value="@(costs ? d.UnitCost : "")" placeholder="₱ 0.00" aria-label="Unit cost" />
                                 <div class="dl-hint"></div>
                             </td>
-                            <td class="dl-total">—</td>
+                            <td class="dl-total" @(costs ? null : "hidden")>—</td>
                             <td class="dl-remove">
                                 <button type="button" class="icon-btn dl-del" title="Remove line" aria-label="Remove line">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
@@ -139,7 +143,7 @@
         </button>
         <div class="dl-sum">
             <span class="text-muted"><span id="dlCount">0</span> product(s)</span>
-            <span class="text-muted">Total cost <strong id="dlTotal" class="text-dark ms-2">₱0.00</strong></span>
+            <span class="text-muted" @(costs ? null : "hidden")>Total cost <strong id="dlTotal" class="text-dark ms-2">₱0.00</strong></span>
         </div>
     </div>
 

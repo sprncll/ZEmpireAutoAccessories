@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace ZEmpireAutoAccessories.Authorization
@@ -44,6 +44,17 @@ namespace ZEmpireAutoAccessories.Authorization
         /// ignore a posted value rather than trusting the form.
         /// </summary>
         public static bool CanEditCatalogPrices(System.Security.Claims.ClaimsPrincipal user) =>
+            user.IsInRole(Admin);
+
+        /// <summary>
+        /// Whether this user may see what stock COSTS the shop: unit costs,
+        /// stock value, what a delivery came to, what was written off.
+        /// Selling prices are on every document and are not this. Staff
+        /// still receive deliveries and move stock; the cost columns and
+        /// fields are simply not there for them, and a cost posted by hand
+        /// is ignored rather than trusted.
+        /// </summary>
+        public static bool CanSeeCosts(System.Security.Claims.ClaimsPrincipal user) =>
             user.IsInRole(Admin);
     }
 }

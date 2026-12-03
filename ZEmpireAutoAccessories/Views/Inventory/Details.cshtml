@@ -18,6 +18,7 @@
         ? UnitOfMeasure.FromBase(row.ReorderLevel, UnitOfMeasure.Meter).ToString("0.##")
         : row.ReorderLevel.ToString("0");
     var canSeeProduct = User.HasClaim(AppClaims.ModuleAccess, "Products");
+    var costs = AppRoles.CanSeeCosts(User);
 
     ViewData["Title"] = Model.ProductName;
     const int Shown = 150;
@@ -77,7 +78,7 @@
     <div class="alert alert-danger py-2 px-3">@inventoryError</div>
 }
 
-<div class="inv-hero">
+<div class="inv-hero" style="@(costs ? null : "grid-template-columns: 1fr 1fr")">
     <section class="inv-panel">
         <h6>
             On hand
@@ -120,6 +121,8 @@
         </dl>
     </section>
 
+    @if (costs)
+    {
     <section class="inv-panel">
         <h6>Value</h6>
         <div class="inv-big">@(row.Value != null ? Money.Peso(row.Value.Value) : "—")</div>
@@ -152,6 +155,7 @@
             <div class="small text-muted mt-2">Set a cost, or enter one when you receive a delivery, to see what this stock is worth.</div>
         }
     </section>
+    }
 
     <section class="inv-panel">
         <h6>Pace</h6>
@@ -227,7 +231,7 @@
                         }
                     </div>
 
-                    <div id="costField">
+                    <div id="costField" @(costs ? null : "data-never")>
                         <span class="mv-field-label">Unit cost <span class="text-lowercase fw-normal">per @perUnit</span></span>
                         <input type="text" inputmode="decimal" name="unitCost" class="form-control mb-3"
                                placeholder="@(row.UnitCost != null ? "₱" + row.UnitCost.Value.ToString("0.00") + " now - blank keeps it" : "₱ optional")" />
@@ -256,7 +260,7 @@
                             <th>Movement</th>
                             <th class="num">Change</th>
                             <th class="num">Balance</th>
-                            <th class="num">Cost</th>
+                            @if (costs) { <th class="num">Cost</th> }
                             <th>By</th>
                         </tr>
                     </thead>
@@ -279,23 +283,26 @@
                                 </td>
                                 <td class="num"><span class="@(m.IsIn ? "qty-in" : "qty-out")">@(m.IsIn ? "+" : "−")@q.Value</span><span class="unit">@q.Unit</span></td>
                                 <td class="num">@b.Value<span class="unit">@b.Unit</span></td>
-                                <td class="num">
-                                    @if (m.Value != null)
-                                    {
-                                        @Money.Peso(m.Value.Value)
-                                        <div class="prod-sub">@Money.Peso(m.UnitCost) / @(roll ? "m" : "pc")</div>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">—</span>
-                                    }
-                                </td>
+                                @if (costs)
+                                {
+                                    <td class="num">
+                                        @if (m.Value != null)
+                                        {
+                                            @Money.Peso(m.Value.Value)
+                                            <div class="prod-sub">@Money.Peso(m.UnitCost) / @(roll ? "m" : "pc")</div>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">—</span>
+                                        }
+                                    </td>
+                                }
                                 <td class="text-nowrap small">@m.User</td>
                             </tr>
                         }
                         @if (!history.Any())
                         {
-                            <tr><td colspan="6" class="inv-empty">No movements yet. Stock in the first delivery to start the history.</td></tr>
+                            <tr><td colspan="@(costs ? 6 : 5)" class="inv-empty">No movements yet. Stock in the first delivery to start the history.</td></tr>
                         }
                     </tbody>
                 </table>
@@ -329,7 +336,7 @@
                     document.getElementById('r-Delivery').checked = true;
                 }
                 var r = chips.querySelector('input:checked');
-                cost.hidden = !(dir === 'IN' && r && (r.value === 'Delivery' || r.value === 'Opening'));
+                cost.hidden = cost.hasAttribute('data-never') || !(dir === 'IN' && r && (r.value === 'Delivery' || r.value === 'Opening'));
                 cost.querySelector('input').disabled = cost.hidden;
             }
             form.addEventListener('change', sync);

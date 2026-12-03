@@ -22,6 +22,8 @@
 
     var canSeeProduct = User.HasClaim(AppClaims.ModuleAccess, "Products");
     var canSeePrices = User.HasClaim(AppClaims.ModuleAccess, "Pricing");
+    var costs = AppRoles.CanSeeCosts(User);
+    var cols = costs ? 6 : 5;
 
     var success = TempData["Success"] as string;
     var inventoryError = TempData["InventoryError"] as string;
@@ -144,15 +146,26 @@
 }
 
 <div class="inv-tiles">
-    <a class="inv-tile is-ink" asp-action="Movements">
-        <div class="inv-tile-label">Stock value</div>
-        <div class="inv-tile-figure">@Money.Peso(stockValue)</div>
-        <div class="inv-tile-sub">
-            @if (!ledgerReady) { <text>Needs unit costs</text> }
-            else if (uncosted > 0) { <text>@uncosted in stock without a cost</text> }
-            else { <text>@movedToday movement@(movedToday == 1 ? "" : "s") today</text> }
-        </div>
-    </a>
+    @if (costs)
+    {
+        <a class="inv-tile is-ink" asp-action="Movements">
+            <div class="inv-tile-label">Stock value</div>
+            <div class="inv-tile-figure">@Money.Peso(stockValue)</div>
+            <div class="inv-tile-sub">
+                @if (!ledgerReady) { <text>Needs unit costs</text> }
+                else if (uncosted > 0) { <text>@uncosted in stock without a cost</text> }
+                else { <text>@movedToday movement@(movedToday == 1 ? "" : "s") today</text> }
+            </div>
+        </a>
+    }
+    else
+    {
+        <a class="inv-tile is-ink" asp-action="Movements" asp-route-from="@PhTime.Now.ToString("yyyy-MM-dd")">
+            <div class="inv-tile-label">Moved today</div>
+            <div class="inv-tile-figure">@movedToday<small>movement@(movedToday == 1 ? "" : "s")</small></div>
+            <div class="inv-tile-sub">Stock in and out</div>
+        </a>
+    }
     <a class="inv-tile is-warn @(currentStatus == "LowStock" ? "is-on" : null)" asp-action="Index" asp-route-status="LowStock">
         <div class="inv-tile-label">Low stock</div>
         <div class="inv-tile-figure">@countLow<small>product@(countLow == 1 ? "" : "s")</small></div>
@@ -166,7 +179,7 @@
     <a class="inv-tile is-info" asp-action="Reorder">
         <div class="inv-tile-label">To order</div>
         <div class="inv-tile-figure">@toOrder<small>product@(toOrder == 1 ? "" : "s")</small></div>
-        <div class="inv-tile-sub">@(toOrderValue > 0 ? "About " + Money.Peso(toOrderValue) : "See what to order")</div>
+        <div class="inv-tile-sub">@(costs && toOrderValue > 0 ? "About " + Money.Peso(toOrderValue) : "See what to order")</div>
     </a>
 </div>
 
@@ -197,7 +210,7 @@
 <div class="zx-card">
     <div class="table-responsive">
     <table class="table zx-table inv-table mb-0" id="stockTable"
-           data-ledger="@(ledgerReady ? "1" : "0")"
+           data-ledger="@(ledgerReady ? "1" : "0")" data-costs="@(costs ? "1" : "0")"
            data-reasons="@System.Text.Json.JsonSerializer.Serialize(reasons)">
         <thead>
             <tr>
@@ -205,7 +218,7 @@
                 <th class="onhand-col">On hand</th>
                 <th class="reorder-col" title="Counts as low stock at or below this">Reorder at</th>
                 <th class="days-col" title="How long what is left lasts at the pace of the last @ZEmpireAutoAccessories.Services.StockLedger.UsageDays days">Lasts</th>
-                <th class="value-col" title="On hand × unit cost">Value</th>
+                @if (costs) { <th class="value-col" title="On hand × unit cost">Value</th> }
                 <th class="move-col text-end pe-3">Move stock</th>
             </tr>
         </thead>
@@ -222,15 +235,15 @@
                     currentCategory = item.CategoryName;
                     var bandValue = Model.Where(m => m.CategoryName == currentCategory).Sum(m => m.Value ?? 0);
                     <tr class="cat-row inv-group-row" data-cat="@currentCategory">
-                        <td colspan="6">
+                        <td colspan="@cols">
                             @currentCategory
-                            <span class="group-aside">@(roll ? "by length" : "in pieces")@(bandValue > 0 ? " · " + Money.Peso(bandValue) : "")</span>
+                            <span class="group-aside">@(roll ? "by length" : "in pieces")@(costs && bandValue > 0 ? " · " + Money.Peso(bandValue) : "")</span>
                         </td>
                     </tr>
                 }
                 <tr class="stock-row" data-name="@item.ProductName.ToLowerInvariant()"
                     data-cat="@item.CategoryName" data-product="@item.ProductID"
-                    data-roll="@(roll ? "1" : "0")" data-cost="@item.UnitCost?.ToString("0.00")"
+                    data-roll="@(roll ? "1" : "0")" data-cost="@(costs ? item.UnitCost?.ToString("0.00") : null)"
                     data-stock="@figure.Value @figure.Unit">
                     <td>
                         <a asp-action="Details" asp-route-id="@item.ProductID" class="prod-name">@item.ProductName</a>
@@ -274,16 +287,19 @@
                         <span class="days-left @DaysClass(item)"
                               title="@(item.DailyUse > 0 ? $"Uses about {UnitOfMeasure.Describe(item.DailyUse, roll)} a day" : $"Not used in the last {ZEmpireAutoAccessories.Services.StockLedger.UsageDays} days")">@DaysLeft(item)</span>
                     </td>
-                    <td class="value-col">
-                        @if (item.Value != null)
-                        {
-                            @Money.Peso(item.Value.Value)
-                        }
-                        else
-                        {
-                            <span class="no-cost" title="No unit cost set - open the product to add one">no cost</span>
-                        }
-                    </td>
+                    @if (costs)
+                    {
+                        <td class="value-col">
+                            @if (item.Value != null)
+                            {
+                                @Money.Peso(item.Value.Value)
+                            }
+                            else
+                            {
+                                <span class="no-cost" title="No unit cost set - open the product to add one">no cost</span>
+                            }
+                        </td>
+                    }
                     <td class="text-end pe-3">
                         <form asp-action="StockIn" method="post" class="move-form">
                             <input type="hidden" name="productId" value="@item.ProductID" />
@@ -338,13 +354,13 @@
             @if (!Model.Any())
             {
                 <tr>
-                    <td colspan="6" class="inv-empty">
+                    <td colspan="@cols" class="inv-empty">
                         @(string.IsNullOrEmpty(search) ? (string.IsNullOrEmpty(currentStatus) ? "No products yet." : "Nothing here - good news.") : $"No product matches \"{search}\".")
                     </td>
                 </tr>
             }
             <tr id="noMatch" hidden>
-                <td colspan="6" class="text-center text-muted py-4">No product matches what you typed.</td>
+                <td colspan="@cols" class="text-center text-muted py-4">No product matches what you typed.</td>
             </tr>
         </tbody>
     </table>

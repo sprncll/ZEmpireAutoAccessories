@@ -8,6 +8,7 @@
     var products = ViewData["Products"] as List<SupplierController.SupplierProduct> ?? new();
     var success = TempData["Success"] as string;
     var bought = deliveries.Sum(d => d.Total);
+    var costs = AppRoles.CanSeeCosts(User);
 }
 
 @section Styles {
@@ -50,9 +51,9 @@
         }
     </section>
     <section class="inv-panel">
-        <h6>Bought</h6>
-        <div class="inv-big">@Money.Peso(bought)</div>
-        <div class="small text-muted mt-1">across @deliveries.Count deliver@(deliveries.Count == 1 ? "y" : "ies"), at the cost on each line</div>
+        <h6>@(costs ? "Bought" : "Deliveries")</h6>
+        <div class="inv-big">@(costs ? Money.Peso(bought) : deliveries.Count.ToString())</div>
+        <div class="small text-muted mt-1">@(costs ? $"across {deliveries.Count} deliver{(deliveries.Count == 1 ? "y" : "ies")}, at the cost on each line" : "received from this supplier")</div>
     </section>
     <section class="inv-panel">
         <h6>Last delivery</h6>
@@ -67,7 +68,7 @@
             <div class="px-3 pt-3 pb-2"><h6 class="mb-0 fw-bold">Deliveries</h6></div>
             <div class="table-responsive">
                 <table class="table zx-table inv-table mb-0">
-                    <thead><tr><th>Delivery</th><th class="num">Lines</th><th class="num">Total</th></tr></thead>
+                    <thead><tr><th>Delivery</th><th class="num">Lines</th>@if (costs) {<th class="num">Total</th>}</tr></thead>
                     <tbody>
                         @foreach (var d in deliveries)
                         {
@@ -77,7 +78,7 @@
                                     <div class="prod-sub">@d.Date.ToString("MMM d, yyyy")@(d.ReferenceNo != null ? " · " + d.ReferenceNo : "")</div>
                                 </td>
                                 <td class="num">@d.Lines</td>
-                                <td class="num fw-semibold">@Money.Peso(d.Total)</td>
+                                @if (costs) { <td class="num fw-semibold">@Money.Peso(d.Total)</td> }
                             </tr>
                         }
                         @if (!deliveries.Any())
@@ -94,7 +95,7 @@
             <div class="px-3 pt-3 pb-2"><h6 class="mb-0 fw-bold">Products supplied</h6></div>
             <div class="table-responsive">
                 <table class="table zx-table inv-table mb-0">
-                    <thead><tr><th>Product</th><th class="num">Received</th><th class="num">Last cost</th></tr></thead>
+                    <thead><tr><th>Product</th><th class="num">Received</th>@if (costs) {<th class="num">Last cost</th>}</tr></thead>
                     <tbody>
                         @foreach (var p in products)
                         {
@@ -105,7 +106,7 @@
                                     <div class="prod-sub">last on @p.LastDate.ToString("MMM d, yyyy")</div>
                                 </td>
                                 <td class="num">@q.Value<span class="unit">@q.Unit</span></td>
-                                <td class="num">@(p.LastCost != null ? Money.Peso(p.LastCost.Value) + (p.SoldByLength ? " /m" : " /pc") : "—")</td>
+                                @if (costs) { <td class="num">@(p.LastCost != null ? Money.Peso(p.LastCost.Value) + (p.SoldByLength ? " /m" : " /pc") : "—")</td> }
                             </tr>
                         }
                         @if (!products.Any())

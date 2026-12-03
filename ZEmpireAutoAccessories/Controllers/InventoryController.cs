@@ -266,6 +266,9 @@ namespace ZEmpireAutoAccessories.Controllers
                 reason = StockReasons.Other;
 
             decimal? cost = null;
+            // Only someone who may see costs may set one.
+            if (!AppRoles.CanSeeCosts(User))
+                unitCost = null;
             if (direction == "IN" && !string.IsNullOrWhiteSpace(unitCost))
             {
                 if (!TryMoney(unitCost, out var parsed))
@@ -305,6 +308,7 @@ namespace ZEmpireAutoAccessories.Controllers
         // costs the shop. Blank clears it.
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [AdminOnly]
         public async Task<IActionResult> SetCost(int productId, string? unitCost, string? returnTo, string? status, string? q)
         {
             var name = await NameOf(productId);
@@ -355,7 +359,7 @@ namespace ZEmpireAutoAccessories.Controllers
             var rows = await _ledger.Movements(filter);
 
             if (export == "csv")
-                return Csv(rows, from.Value, to.Value);
+                return Csv(rows, from.Value, to.Value, AppRoles.CanSeeCosts(User));
 
             ViewData["From"] = from.Value;
             ViewData["To"] = to.Value;
@@ -370,6 +374,8 @@ namespace ZEmpireAutoAccessories.Controllers
             ViewData["OutCount"] = rows.Count(r => !r.IsIn);
             ViewData["InValue"] = rows.Where(r => r.IsIn).Sum(r => r.Value ?? 0);
             ViewData["OutValue"] = rows.Where(r => !r.IsIn).Sum(r => r.Value ?? 0);
+            ViewData["UsedCount"] = rows.Count(r => r.Reason is StockReasons.UsedOnJob or StockReasons.Sold);
+            ViewData["LossCount"] = rows.Count(r => r.Reason == StockReasons.Damaged);
             ViewData["LossValue"] = rows.Where(r => r.Reason == StockReasons.Damaged).Sum(r => r.Value ?? 0);
             ViewData["UsedValue"] = rows.Where(r => r.Reason is StockReasons.UsedOnJob or StockReasons.Sold).Sum(r => r.Value ?? 0);
             ViewData["ProductName"] = productId != null ? await NameOf(productId.Value) : null;
@@ -380,7 +386,7 @@ namespace ZEmpireAutoAccessories.Controllers
             return View(rows.ToPage(page, ViewData));
         }
 
-        private FileContentResult Csv(List<StockMovementRow> rows, DateTime from, DateTime to)
+        private FileContentResult Csv(List<StockMovementRow> rows, DateTime from, DateTime to, bool withCosts)
         {
             static string Cell(object? v)
             {
@@ -397,7 +403,10 @@ namespace ZEmpireAutoAccessories.Controllers
             }
 
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine("Date,Product,Category,Direction,Reason,Quantity,Unit,Unit cost,Value,Reference,Supplier,Note,Recorded by");
+            object Skip = new();
+            sb.AppendLine(withCosts
+                ? "Date,Product,Category,Direction,Reason,Quantity,Unit,Unit cost,Value,Reference,Supplier,Note,Recorded by"
+                : "Date,Product,Category,Direction,Reason,Quantity,Unit,Reference,Supplier,Note,Recorded by");
             foreach (var r in rows)
             {
                 var qty = r.SoldByLength ? r.Quantity / 100m : r.Quantity;
@@ -407,10 +416,10 @@ namespace ZEmpireAutoAccessories.Controllers
                     r.IsIn ? "IN" : "OUT", StockReasons.LabelOf(r.Reason),
                     (r.IsIn ? qty : -qty).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
                     r.SoldByLength ? "m" : "pcs",
-                    r.UnitCost?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
-                    r.Value?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                    withCosts ? r.UnitCost?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : Skip,
+                    withCosts ? r.Value?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : Skip,
                     r.Reference, r.SupplierName, r.Note, r.User
-                }.Select(Cell)));
+                }.Where(v => !ReferenceEquals(v, Skip)).Select(Cell)));
             }
 
             // With a BOM so Excel opens it as UTF-8 and the peso sign and

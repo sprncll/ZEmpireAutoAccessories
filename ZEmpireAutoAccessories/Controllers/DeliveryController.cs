@@ -201,6 +201,9 @@ namespace ZEmpireAutoAccessories.Controllers
                 }
 
                 decimal? cost = null;
+                // Staff take the delivery in; the cost is the owner's to enter.
+                if (!AppRoles.CanSeeCosts(User))
+                    costText = "";
                 if (costText != "")
                 {
                     if (!InventoryController.TryMoney(costText, out var c))

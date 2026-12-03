@@ -9,6 +9,7 @@
     var monthTotal = ViewData["MonthTotal"] as decimal? ?? 0;
     var monthCount = ViewData["MonthCount"] as int? ?? 0;
     var info = ViewData[Paging.Key] as PageInfo;
+    var costs = AppRoles.CanSeeCosts(User);
 }
 
 @section Styles {
@@ -30,7 +31,7 @@
 <div class="inv-tiles" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr))">
     <div class="inv-tile is-good">
         <div class="inv-tile-label">This month</div>
-        <div class="inv-tile-figure">@Money.Peso(monthTotal)</div>
+        <div class="inv-tile-figure">@(costs ? Money.Peso(monthTotal) : monthCount.ToString())</div>
         <div class="inv-tile-sub">@monthCount deliver@(monthCount == 1 ? "y" : "ies") received</div>
     </div>
     <div class="inv-tile is-ink">
@@ -63,7 +64,7 @@
                     <th>Supplier</th>
                     <th>DR / invoice</th>
                     <th class="num">Products</th>
-                    <th class="num">Total cost</th>
+                    @if (costs) { <th class="num">Total cost</th> }
                     <th>Received by</th>
                 </tr>
             </thead>
@@ -87,21 +88,21 @@
                         </td>
                         <td>@(d.ReferenceNo ?? "—")</td>
                         <td class="num">@d.Lines</td>
-                        <td class="num fw-semibold">@Money.Peso(d.Total)</td>
+                        @if (costs) { <td class="num fw-semibold">@Money.Peso(d.Total)</td> }
                         <td class="small">@d.User</td>
                     </tr>
                 }
                 @if (!Model.Any())
                 {
                     <tr>
-                        <td colspan="6" class="inv-empty">
+                        <td colspan="@(costs ? 6 : 5)" class="inv-empty">
                             <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>
                             <h5>No deliveries yet</h5>
                             When stock arrives, use <strong>Receive delivery</strong> to take the whole receipt in at once.
                         </td>
                     </tr>
                 }
-                <tr id="noMatch" hidden><td colspan="6" class="text-center text-muted py-4">No delivery matches what you typed.</td></tr>
+                <tr id="noMatch" hidden><td colspan="@(costs ? 6 : 5)" class="text-center text-muted py-4">No delivery matches what you typed.</td></tr>
             </tbody>
         </table>
     </div>
