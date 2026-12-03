@@ -378,7 +378,7 @@
                             <div class="text-muted small">@line.Description</div>
                         }
                     </td>
-                    <td>@(line.Unit == UnitOfMeasure.PanelUnit ? "—" : line.Quantity.ToString("0.##"))</td>
+                    <td><partial name="_LineQty" model='new LineQtyCell("ServiceInvoice", "serviceInvoiceId", Model.ServiceInvoiceID, line.ServiceInvoiceDetailID, line.Quantity, line.Unit, line.ProductID != null && line.ServiceID == null && Model.Status == "Pending")' /></td>
                     <td>
                         <partial name="_PanelFilm" model="new PanelFilm {
                             SoldByLength = line.ProductID != null && rollProducts.Contains(line.ProductID.Value),

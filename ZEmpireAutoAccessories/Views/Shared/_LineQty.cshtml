@@ -1,0 +1,28 @@
+@model ZEmpireAutoAccessories.Models.LineQtyCell
+@*
+    A counted product's quantity, changed where it is read. Film panels and
+    services are always one, and a closed document is not changed at all,
+    so those show the figure only - the controller holds the same rules.
+*@
+@if (Model.Unit == UnitOfMeasure.PanelUnit)
+{
+    <span>—</span>
+}
+else if (!Model.Editable)
+{
+    <span>@Model.Quantity.ToString("0.##")</span>
+}
+else
+{
+    <form class="qty-edit" asp-controller="@Model.Controller" asp-action="SetLineQuantity" method="post">
+        <input type="hidden" name="detailId" value="@Model.DetailId" />
+        <input type="hidden" name="@Model.DocField" value="@Model.DocId" />
+        <input type="number" name="quantity" class="form-control form-control-sm qty-box" min="1" max="9999" step="1"
+               value="@Model.Quantity.ToString("0")" aria-label="Quantity" required
+               oninput="this.form.classList.toggle('dirty', this.value !== this.defaultValue)"
+               onkeydown="if (event.key === 'Escape') { this.value = this.defaultValue; this.form.classList.remove('dirty'); this.blur(); }" />
+        <button type="submit" class="qty-save" title="Save quantity" aria-label="Save quantity">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+        </button>
+    </form>
+}

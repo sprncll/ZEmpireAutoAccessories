@@ -145,7 +145,7 @@
                             <div class="text-muted small">@line.Description</div>
                         }
                     </td>
-                    <td>@(line.Unit == UnitOfMeasure.PanelUnit ? "—" : line.Quantity.ToString("0.##"))</td>
+                    <td><partial name="_LineQty" model='new LineQtyCell("Quotation", "quotationId", Model.QuotationID, line.QuotationDetailID, line.Quantity, line.Unit, line.ProductID != null && line.ServiceID == null && (Model.JobOrder == null && Model.Status != "Cancelled" && Model.Status != "Expired"))' /></td>
                     <td>
                         <partial name="_PanelFilm" model="new PanelFilm {
                             SoldByLength = line.ProductID != null && rollProducts.Contains(line.ProductID.Value),

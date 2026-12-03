@@ -687,6 +687,16 @@ button:focus-visible {
 
 .icon-btn.danger:hover { background: #dc2626; color: #fff; border-color: #dc2626; }
 
+/* A line's quantity, changed in place (Views/Shared/_LineQty). The tick
+   shows once the figure differs from what is saved. */
+.qty-edit { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+.qty-edit .qty-box { width: 72px; padding: 3px 6px; text-align: right; border-color: transparent; background: transparent; }
+.qty-edit .qty-box:hover { border-color: #d6d9df; background: #fff; }
+.qty-edit .qty-box:focus { border-color: #0b0b0c; background: #fff; box-shadow: none; }
+.qty-edit .qty-save { visibility: hidden; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: none; border-radius: 7px; background: #0b0b0c; color: #fff; }
+.qty-edit.dirty .qty-box { border-color: #0b0b0c; background: #fff; }
+.qty-edit.dirty .qty-save { visibility: visible; }
+
 /* ---- search box above a list -------------------------------------- */
 .search-wrap { position: relative; width: 320px; max-width: 100%; margin-bottom: 18px; }
 

@@ -574,6 +574,54 @@ namespace ZEmpireAutoAccessories.Controllers
             return RedirectToAction(nameof(Details), new { id = quotationId });
         }
 
+        // POST: Quotation/SetLineQuantity - see JobOrderController.SetLineQuantity.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetLineQuantity(int detailId, int quotationId, int quantity)
+        {
+            var quotation = await _context.Quotations
+                .Include(q => q.Details).ThenInclude(d => d.Product)
+                .Include(q => q.JobOrder)
+                .FirstOrDefaultAsync(q => q.QuotationID == quotationId);
+            if (quotation == null)
+                return NotFound();
+
+            if (quotation.JobOrder != null || quotation.Status is "Cancelled" or "Expired")
+            {
+                TempData["LineError"] = quotation.JobOrder != null
+                    ? "This quotation has been converted to a job order. Change the quantity on the job order instead."
+                    : $"This quotation is {quotation.Status.ToLower()}, so its line items can't be changed.";
+                return RedirectToAction(nameof(Details), new { id = quotationId });
+            }
+
+            if (quantity < 1 || quantity > 9999)
+            {
+                TempData["LineError"] = "Quantity has to be a whole number from 1 to 9,999.";
+                return RedirectToAction(nameof(Details), new { id = quotationId });
+            }
+
+            var line = quotation.Details.FirstOrDefault(d => d.QuotationDetailID == detailId);
+            var refusal = line == null ? "That line is no longer on this quotation."
+                : JobOrderController.LineQuantityRefusal(line.ProductID, line.ServiceID, line.Unit);
+            if (refusal != null)
+            {
+                TempData["LineError"] = refusal;
+                return RedirectToAction(nameof(Details), new { id = quotationId });
+            }
+
+            if (line!.Quantity != quantity)
+            {
+                var was = line.Quantity;
+                line.Quantity = quantity;
+                await _context.SaveChangesAsync();
+                RecalculateTotals(quotation);
+                await _context.SaveChangesAsync();
+                TempData["Success"] = $"{line.Product?.ProductName} changed from {was:0.##} to {quantity}.";
+            }
+
+            return RedirectToAction(nameof(Details), new { id = quotationId });
+        }
+
         // POST: Quotation/RemoveLine
         [HttpPost]
         [ValidateAntiForgeryToken]

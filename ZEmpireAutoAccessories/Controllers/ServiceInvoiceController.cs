@@ -780,6 +780,64 @@ namespace ZEmpireAutoAccessories.Controllers
             return RedirectToAction(nameof(Details), new { id = serviceInvoiceId });
         }
 
+        // POST: ServiceInvoice/SetLineQuantity - see JobOrderController.SetLineQuantity.
+        // Only while the invoice is Pending: a paid, cancelled or refunded
+        // invoice says what was charged, and stays saying it.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetLineQuantity(int detailId, int serviceInvoiceId, int quantity)
+        {
+            var invoice = await _context.ServiceInvoices
+                .Include(i => i.Details).ThenInclude(d => d.Product)
+                .FirstOrDefaultAsync(i => i.ServiceInvoiceID == serviceInvoiceId);
+            if (invoice == null)
+                return NotFound();
+
+            if (invoice.Status != "Pending")
+            {
+                TempData["LineError"] = $"This invoice is {invoice.Status.ToLower()}, so its line items can't be changed. Set it back to Pending first.";
+                return RedirectToAction(nameof(Details), new { id = serviceInvoiceId });
+            }
+
+            if (quantity < 1 || quantity > 9999)
+            {
+                TempData["LineError"] = "Quantity has to be a whole number from 1 to 9,999.";
+                return RedirectToAction(nameof(Details), new { id = serviceInvoiceId });
+            }
+
+            var line = invoice.Details.FirstOrDefault(d => d.ServiceInvoiceDetailID == detailId);
+            var refusal = line == null ? "That line is no longer on this invoice."
+                : JobOrderController.LineQuantityRefusal(line.ProductID, line.ServiceID, line.Unit);
+            if (refusal == null && line!.DiscountAmount > quantity * line.UnitPrice)
+                refusal = $"This line has a ₱{line.DiscountAmount:N2} discount, more than {quantity} would come to (₱{quantity * line.UnitPrice:N2}). Lower the discount first.";
+            if (refusal == null && invoice.AmountPaid > 0m)
+            {
+                // A deposit already taken is money in hand: the invoice can't
+                // be made to come to less than it, or the customer would be
+                // owed change on an unfinished invoice.
+                var newTotal = invoice.TotalAmount - line!.SubTotal + (quantity * line.UnitPrice - line.DiscountAmount);
+                if (newTotal < invoice.AmountPaid)
+                    refusal = $"₱{invoice.AmountPaid:N2} has already been paid on this invoice, and {quantity} would bring the total down to ₱{newTotal:N2}. Refund the difference first.";
+            }
+            if (refusal != null)
+            {
+                TempData["LineError"] = refusal;
+                return RedirectToAction(nameof(Details), new { id = serviceInvoiceId });
+            }
+
+            if (line!.Quantity != quantity)
+            {
+                var was = line.Quantity;
+                line.Quantity = quantity;
+                await _context.SaveChangesAsync();
+                RecalculateTotals(invoice);
+                await _context.SaveChangesAsync();
+                TempData["Success"] = $"{line.Product?.ProductName} changed from {was:0.##} to {quantity}.";
+            }
+
+            return RedirectToAction(nameof(Details), new { id = serviceInvoiceId });
+        }
+
         // POST: ServiceInvoice/RemoveLine
         [HttpPost]
         [ValidateAntiForgeryToken]

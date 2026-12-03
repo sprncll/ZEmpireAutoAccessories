@@ -700,6 +700,64 @@ namespace ZEmpireAutoAccessories.Controllers
             return RedirectToAction(nameof(Details), new { id = jobOrderId });
         }
 
+        // POST: JobOrder/SetLineQuantity
+        //
+        // The count on a product line, changed in place rather than by
+        // removing the line and adding it again. Only a counted product: a
+        // film panel is one panel and a service is one job, as on AddLine.
+        // The Activity Log records the change against this job order.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetLineQuantity(int detailId, int jobOrderId, int quantity)
+        {
+            var jobOrder = await _context.JobOrders.FindAsync(jobOrderId);
+            if (jobOrder == null)
+                return NotFound();
+
+            if (jobOrder.Status is "Completed" or "Cancelled")
+            {
+                TempData["LineError"] = jobOrder.Status == "Completed"
+                    ? "This job order is completed and its products have already left stock. Set it back to In Progress to change its line items."
+                    : "This job order is cancelled, so its line items can't be changed.";
+                return RedirectToAction(nameof(Details), new { id = jobOrderId });
+            }
+
+            if (quantity < 1 || quantity > 9999)
+            {
+                TempData["LineError"] = "Quantity has to be a whole number from 1 to 9,999.";
+                return RedirectToAction(nameof(Details), new { id = jobOrderId });
+            }
+
+            var line = await _context.JobOrderDetails
+                .Include(d => d.Product)
+                .FirstOrDefaultAsync(d => d.JobOrderDetailID == detailId && d.JobOrderID == jobOrderId);
+
+            var refusal = line == null ? "That line is no longer on this job order."
+                : LineQuantityRefusal(line.ProductID, line.ServiceID, line.Unit);
+            if (refusal != null)
+            {
+                TempData["LineError"] = refusal;
+                return RedirectToAction(nameof(Details), new { id = jobOrderId });
+            }
+
+            if (line!.Quantity != quantity)
+            {
+                var was = line.Quantity;
+                line.Quantity = quantity;
+                await _context.SaveChangesAsync();
+                TempData["Success"] = $"{line.Product?.ProductName} changed from {was} to {quantity}.";
+            }
+
+            return RedirectToAction(nameof(Details), new { id = jobOrderId });
+        }
+
+        /// <summary>Why a line's quantity can't be typed, or null when it can.</summary>
+        internal static string? LineQuantityRefusal(int? productId, int? serviceId, string? unit) =>
+            serviceId != null ? "A service is one job, so its quantity stays at 1."
+            : unit == UnitOfMeasure.PanelUnit ? "A film panel is one panel. Add another panel as its own line instead."
+            : productId == null ? "Only a product line has a quantity to change."
+            : null;
+
         // POST: JobOrder/RemoveLine
         [HttpPost]
         [ValidateAntiForgeryToken]
