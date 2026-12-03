@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="ZEmpireAutoAccessories/ZEmpireAutoAccessories.csproj" />
+  <Project Path="ZEmpireAutoAccessories.Tests/ZEmpireAutoAccessories.Tests.csproj" />
 </Solution>

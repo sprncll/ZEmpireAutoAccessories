@@ -948,22 +948,16 @@ namespace ZEmpireAutoAccessories.Controllers
                     mode = chosen;
             }
 
-            if (amountTendered >= balance
-                && PaymentModes.SettlesExactly(mode?.PaymentModeName))
-                amountTendered = balance;
-
-            var applied = Math.Min(amountTendered, balance);
-            var priorPaid = invoice.AmountPaid;
-
-            var paidAfter = invoice.AmountPaid + amountTendered;
-
-            invoice.AmountPaid = paidAfter;
-
             // Change only once the whole total is covered. Below it there is
             // nothing to give back; there is a balance still owed.
-            invoice.ChangeAmount = paidAfter > invoice.TotalAmount
-                ? paidAfter - invoice.TotalAmount
-                : 0m;
+            var result = InvoicePayment.Apply(invoice.TotalAmount, invoice.AmountPaid, amountTendered,
+                PaymentModes.SettlesExactly(mode?.PaymentModeName));
+            amountTendered = result.Tendered;
+            var applied = result.Applied;
+            var paidAfter = result.PaidAfter;
+
+            invoice.AmountPaid = paidAfter;
+            invoice.ChangeAmount = result.Change;
 
             // The payment itself, dated now, so it counts in today's takings
             // whatever day the invoice was raised. Added before the save below
@@ -981,9 +975,7 @@ namespace ZEmpireAutoAccessories.Controllers
                     PaymentModeID = mode?.PaymentModeID ?? invoice.PaymentModeID,
                     UserId = CurrentUserId,
                     Kind = ServiceInvoicePayment.KindPayment,
-                    Notes = paidAfter < invoice.TotalAmount ? "Down payment"
-                          : priorPaid > 0m ? "Balance"
-                          : "Full payment"
+                    Notes = result.Note
                 });
             }
 
@@ -1144,9 +1136,7 @@ namespace ZEmpireAutoAccessories.Controllers
             // deposit when a line is added, which is what happened.
             _ = clampAmountPaid;
 
-            invoice.ChangeAmount = invoice.AmountPaid > invoice.TotalAmount
-                ? invoice.AmountPaid - invoice.TotalAmount
-                : 0m;
+            invoice.ChangeAmount = InvoicePayment.ChangeFor(invoice.TotalAmount, invoice.AmountPaid);
         }
 
         // ServiceInvoice -> ServiceInvoiceDetail cascades, but a Warranty referencing

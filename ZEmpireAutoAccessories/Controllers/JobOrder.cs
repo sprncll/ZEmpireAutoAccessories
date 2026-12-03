@@ -321,20 +321,23 @@ namespace ZEmpireAutoAccessories.Controllers
         /// that payment stands: the invoice is refunded or cancelled first,
         /// so the money and the work never disagree.
         /// </summary>
-        private async Task<string?> StatusRefusal(JobOrder jobOrder, string status)
+        private Task<string?> StatusRefusal(JobOrder jobOrder, string status) =>
+            StatusRefusal(_context, jobOrder, status);
+
+        internal static async Task<string?> StatusRefusal(ApplicationDbContext db, JobOrder jobOrder, string status)
         {
             if (status == jobOrder.Status)
                 return null;
 
             if (status == "Completed"
-                && !await _context.VehicleChecklists.AnyAsync(c => c.JobOrderID == jobOrder.JobOrderID))
+                && !await db.VehicleChecklists.AnyAsync(c => c.JobOrderID == jobOrder.JobOrderID))
                 return "Walk the car first: a job can only be marked Completed once its vehicle checklist "
                      + "is on file. Open Vehicle checklist above, record the panels, then complete the job.";
 
             var leavesWork = status == "Cancelled" || jobOrder.Status == "Completed";
             if (leavesWork)
             {
-                var paid = await _context.ServiceInvoices
+                var paid = await db.ServiceInvoices
                     .Where(i => i.JobOrderID == jobOrder.JobOrderID
                                 && (i.Status == "Paid" || (i.Status == "Pending" && i.AmountPaid > 0)))
                     .Select(i => i.InvoiceNumber)

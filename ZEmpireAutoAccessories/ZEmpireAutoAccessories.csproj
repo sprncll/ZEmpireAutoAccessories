@@ -45,6 +45,11 @@
     <EmbeddedResource Include="Database\*.sql" LogicalName="Database.%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- The test project may call the internal rules directly. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="ZEmpireAutoAccessories.Tests" />
+  </ItemGroup>
+
   <ItemGroup>
     <Folder Include="Database\" />
     <Folder Include="ViewModels\" />
