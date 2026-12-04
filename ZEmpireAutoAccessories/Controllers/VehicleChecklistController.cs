@@ -390,10 +390,35 @@ namespace ZEmpireAutoAccessories.Controllers
             var panels = await _context.Panels.AsNoTracking().ToListAsync();
             var walkaround = WalkaroundPanels.Walkaround(panels, checklist.Details.Select(d => d.PanelID));
 
-            var pdf = DocumentPdfBuilder.BuildVehicleChecklistPdf(checklist, walkaround);
+            var pdf = DocumentPdfBuilder.BuildVehicleChecklistPdf(checklist, walkaround,
+                CarBodyStyle.For(checklist.JobOrder?.Vehicle?.VehicleClassification?.ClassificationName));
 
             return File(pdf, "application/pdf",
                 $"Checklist-{checklist.JobOrder.JobOrderNumber}.pdf");
+        }
+
+        /// <summary>
+        /// The walkaround drawing in another body style, for a new checklist
+        /// whose job order was changed: the drawing, what the 3D car is built
+        /// from, and the panels that style has no shape for. Colours come from
+        /// the form on the page, which repaints them.
+        /// </summary>
+        public async Task<IActionResult> Drawing(string? style)
+        {
+            var body = CarBodyStyle.ByKey(style);
+            var panels = await _context.Panels.AsNoTracking().ToListAsync();
+            var rows = WalkaroundPanels.Rows(WalkaroundPanels.Walkaround(panels, Array.Empty<int>()),
+                Array.Empty<VehicleChecklistDetail>());
+
+            return Json(new
+            {
+                style = body.Key,
+                name = body.Name,
+                svg = ChecklistDiagram.Svg(rows, interactive: true, body),
+                profile = ChecklistDiagram.ProfileJson(body),
+                keyPanels = ChecklistDiagram.KeyPanels(rows, body),
+                extras = ChecklistDiagram.Extras(rows, body).Select(r => new { id = r.PanelID, name = r.PanelName }),
+            });
         }
 
         /// <summary>
@@ -458,7 +483,7 @@ namespace ZEmpireAutoAccessories.Controllers
         private Task<VehicleChecklist?> LoadChecklist(int id) =>
             _context.VehicleChecklists
                 .Include(c => c.JobOrder).ThenInclude(j => j.Customer)
-                .Include(c => c.JobOrder).ThenInclude(j => j.Vehicle)
+                .Include(c => c.JobOrder).ThenInclude(j => j.Vehicle).ThenInclude(v => v.VehicleClassification)
                 .Include(c => c.JobOrder).ThenInclude(j => j.JobType)
                 .Include(c => c.User)
                 .Include(c => c.Details).ThenInclude(d => d.Panel)
@@ -471,6 +496,7 @@ namespace ZEmpireAutoAccessories.Controllers
             var walkaround = WalkaroundPanels.Walkaround(panels, checklist.Details.Select(d => d.PanelID));
 
             ViewData["Rows"] = WalkaroundPanels.Rows(walkaround, checklist.Details);
+            ViewData["BodyStyle"] = CarBodyStyle.For(checklist.JobOrder?.Vehicle?.VehicleClassification?.ClassificationName);
             ViewData["Findings"] = ChecklistFindings.For(checklist.Details, walkaround.Count);
         }
 
@@ -492,7 +518,8 @@ namespace ZEmpireAutoAccessories.Controllers
                     j.JobOrderNumber,
                     j.JobOrderDate,
                     Customer = (string?)j.Customer.FullName,
-                    Plate = j.Vehicle.PlateNumber
+                    Plate = j.Vehicle.PlateNumber,
+                    Classification = (string?)j.Vehicle.VehicleClassification.ClassificationName
                 })
                 .AsNoTracking()
                 .ToListAsync();
@@ -511,6 +538,12 @@ namespace ZEmpireAutoAccessories.Controllers
                 .ToList();
 
             ViewData["JobOrderID"] = new SelectList(options, "JobOrderID", "Display", selectedJobOrderId);
+
+            // The car is drawn in the body style of the job order's vehicle,
+            // and redrawn when another job order is picked.
+            var styles = jobOrders.ToDictionary(j => j.JobOrderID, j => CarBodyStyle.For(j.Classification).Key);
+            ViewData["JobOrderStyles"] = styles;
+            ViewData["BodyStyle"] = CarBodyStyle.ByKey(styles.GetValueOrDefault(selectedJobOrderId));
             ViewData["JobOrdersAvailable"] = options.Count;
             ViewData["JobOrdersTotal"] = await _context.JobOrders.CountAsync();
 

@@ -172,7 +172,7 @@
 
     // --- the tabs -----------------------------------------------------------
 
-    var car = null;
+    var car = null, carListener = null;
     var shared = root.querySelector('[data-shared]');
 
     function show(view) {
@@ -205,11 +205,68 @@
                 tones: tones,
                 onPick: function (id, x, y) { open(id, x, y); }
             });
-            listeners.push(function (id, tone) { car.setTone(id, tone); });
+            carListener = function (id, tone) { car.setTone(id, tone); };
+            listeners.push(carListener);
         }).catch(function () {
             box.innerHTML = '<div class="car3d-msg">The 3D view could not start on this device. The diagram and the panel list still work.</div>';
             car = null;
         });
+    }
+
+    // --- the body style -------------------------------------------------------
+    // On a new checklist the job order can change after the page has loaded,
+    // and with it the vehicle: redraw the car in that vehicle's body style.
+    // What has been recorded is in the list, so it survives the redraw.
+    var jobStyles = root.dataset.jobStyles ? JSON.parse(root.dataset.jobStyles) : null;
+    var jobSelect = document.querySelector('select[name="JobOrderID"]');
+    if (jobStyles && jobSelect) {
+        jobSelect.addEventListener('change', function () {
+            var key = jobStyles[jobSelect.value] || 'sedan';
+            if (key !== root.dataset.style) { redraw(key); }
+        });
+    }
+
+    function redraw(key) {
+        root.dataset.style = key;
+        fetch(root.dataset.drawingUrl + '?style=' + encodeURIComponent(key), { credentials: 'same-origin' })
+            .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); })
+            .then(function (d) {
+                if (root.dataset.style !== d.style) { return; }   // another pick overtook this one
+                close();
+                root.dataset.profile = d.profile;
+                root.dataset.keyPanels = JSON.stringify(d.keyPanels);
+                root.querySelector('.dg-wrap').innerHTML = d.svg;
+                var name = root.querySelector('[data-style-name]');
+                if (name) { name.textContent = d.name; }
+
+                var extras = root.querySelector('.dg-extras');
+                var chips = extras.querySelector('.dg-chips');
+                chips.innerHTML = '';
+                d.extras.forEach(function (e) {
+                    var b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'dg-chip';
+                    b.dataset.panelId = e.id;
+                    var dot = document.createElement('span');
+                    dot.className = 'wa-dot';
+                    dot.dataset.dot = e.id;
+                    b.appendChild(dot);
+                    b.appendChild(document.createTextNode(e.name));
+                    chips.appendChild(b);
+                });
+                extras.hidden = d.extras.length === 0;
+
+                // The 3D car is rebuilt in the new shape the next time it shows.
+                if (car && car.dispose) { car.dispose(); }
+                if (carListener) { listeners.splice(listeners.indexOf(carListener), 1); carListener = null; }
+                car = null;
+                root.querySelector('[data-car3d]').innerHTML = '<div class="car3d-msg">Loading the 3D car&hellip;</div>';
+
+                root.querySelectorAll('[data-row]').forEach(function (r) { paint(r.dataset.row); });
+                var on = root.querySelector('.wa-tab.is-on');
+                if (on && on.dataset.view === '3d') { mount3d(); }
+            })
+            .catch(function () { /* the drawing already on the page still works */ });
     }
 
     var saved = null;

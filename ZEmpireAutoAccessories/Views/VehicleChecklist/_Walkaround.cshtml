@@ -4,8 +4,12 @@
     // The drawing and the 3D car are other ways in to the same rows: a tap
     // on either sets the row's condition box and notes below, and the rows
     // are what the form posts. Nothing is saved that the list could not save.
-    var extras = ChecklistDiagram.Extras(Model);
-    var keyPanels = ChecklistDiagram.KeyPanels(Model);
+    // Drawn in the body style of the vehicle's classification: a pickup
+    // is drawn as a pickup, a van as a van. The panels are the same.
+    var bodyStyle = ViewData["BodyStyle"] as CarBodyStyle ?? CarBodyStyle.Sedan;
+    var jobStyles = ViewData["JobOrderStyles"] as Dictionary<int, string>;
+    var extras = ChecklistDiagram.Extras(Model, bodyStyle);
+    var keyPanels = ChecklistDiagram.KeyPanels(Model, bodyStyle);
 }
 
 @*
@@ -57,6 +61,8 @@
     .wa-tab.is-on { background:#fff; color:#0b0b0c; box-shadow:0 1px 3px rgba(15,23,42,.12); }
 
     .dg-wrap { max-width:820px; margin:0 auto; }
+    .wa-style { display:inline-flex; align-items:center; gap:6px; margin:0 0 14px 10px; font-size:12.5px; color:#5d6472; }
+    .wa-style strong { color:#0b0b0c; }
     .car-diagram { width:100%; height:auto; display:block; user-select:none; }
     .car-diagram .dg-panel { cursor:pointer; transition:filter .12s; outline:none; }
     .car-diagram .dg-panel:hover, .car-diagram .dg-panel:focus-visible { filter:brightness(.9) drop-shadow(0 0 3px rgba(11,11,12,.35)); }
@@ -103,7 +109,10 @@
 <div class="wa-views" data-wa
      data-key-panels="@System.Text.Json.JsonSerializer.Serialize(keyPanels)"
      data-palette="@ChecklistDiagram.PaletteJson()"
-     data-profile="@ChecklistDiagram.ProfileJson()"
+     data-profile="@ChecklistDiagram.ProfileJson(bodyStyle)"
+     data-style="@bodyStyle.Key"
+     data-drawing-url="@Url.Action("Drawing", "VehicleChecklist")"
+     data-job-styles="@(jobStyles == null ? null : System.Text.Json.JsonSerializer.Serialize(jobStyles))"
      data-choices="@System.Text.Json.JsonSerializer.Serialize(PanelConditions.Choices)">
 
     <div class="wa-tabs" role="tablist">
@@ -111,9 +120,10 @@
         <button type="button" class="wa-tab" data-view="3d" role="tab">3D view</button>
         <button type="button" class="wa-tab" data-view="list" role="tab">Panel list</button>
     </div>
+    <span class="wa-style" title="Set by the vehicle's classification">Drawn as <strong data-style-name>@bodyStyle.Name</strong></span>
 
     <div class="wa-pane" data-pane="diagram">
-        <div class="dg-wrap">@Html.Raw(ChecklistDiagram.Svg(Model, interactive: true))</div>
+        <div class="dg-wrap">@Html.Raw(ChecklistDiagram.Svg(Model, interactive: true, bodyStyle))</div>
     </div>
 
     <div class="wa-pane" data-pane="3d" hidden>
@@ -130,20 +140,18 @@
                 <span><i style="background:@paint.Fill;border-color:@paint.Stroke;@(paint.Dashed ? "border-style:dashed;" : "")"></i>@label</span>
             }
         </div>
-        @if (extras.Count > 0)
-        {
-            <div class="dg-extras">
-                <div class="dg-extras-head">Also walk</div>
-                <div class="dg-chips">
-                    @foreach (var row in extras)
-                    {
-                        <button type="button" class="dg-chip" data-panel-id="@row.PanelID">
-                            <span class="wa-dot @PanelConditions.DotClass(row.Tone)" data-dot="@row.PanelID"></span>@row.PanelName
-                        </button>
-                    }
-                </div>
+        @* Always there, so a redraw in another style can fill it. *@
+        <div class="dg-extras" hidden="@(extras.Count == 0)">
+            <div class="dg-extras-head">Also walk</div>
+            <div class="dg-chips">
+                @foreach (var row in extras)
+                {
+                    <button type="button" class="dg-chip" data-panel-id="@row.PanelID">
+                        <span class="wa-dot @PanelConditions.DotClass(row.Tone)" data-dot="@row.PanelID"></span>@row.PanelName
+                    </button>
+                }
             </div>
-        }
+        </div>
     </div>
 
 <div class="wa-pane" data-pane="list" hidden>

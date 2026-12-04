@@ -1,5 +1,6 @@
 // The walkaround car in 3D. Built from the same outlines as the 2D drawing
-// (ChecklistDiagram.ProfileJson): the side-view body and cabin are extruded
+// (ChecklistDiagram.ProfileJson), for the vehicle's body style - sedan,
+// SUV, van, pickup and so on: the side-view body and cabin are extruded
 // across the car's width, and each side panel is laid on both flanks, so a
 // door here is exactly the door on the drawing. Tapping a panel opens the
 // same picker; the colours come from the same rows.
@@ -13,8 +14,7 @@ const wx = x => (x - 500) / 100;
 const wy = y => (GROUND - y) / 100;
 
 const BODY_HALF = 0.92;     // half the body's width
-const CABIN_HALF = 0.74;    // half the glass house's width
-const ROOF_Y = 72;          // roof line in drawing units
+let CABIN_HALF = 0.74;      // half the glass house's width: wider on an SUV or van, set from the profile
 
 // Glass gets a glassy finish; everything else is paint, plastic or lens.
 const isGlass = key => /WS$|Window|Sunroof/.test(key);
@@ -29,12 +29,12 @@ function shapeFrom(points) {
 }
 
 // The body outline, with wheel arches cut into its bottom edge.
-function bodyShape(points) {
+function bodyShape(points, wheels) {
     const s = new THREE.Shape();
     s.moveTo(wx(points[0]), wy(points[1]));
     for (let i = 2; i < points.length; i += 2) { s.lineTo(wx(points[i]), wy(points[i + 1])); }
     const bottom = 245, r = 47;
-    for (const cx of [770, 220]) {          // rear arch first: we are walking back to the front
+    for (const cx of [wheels[1], wheels[0]]) {   // rear arch first: we are walking back to the front
         s.lineTo(wx(cx + r), wy(bottom));
         for (let a = 0; a <= 180; a += 10) {
             const rad = a * Math.PI / 180;
@@ -70,6 +70,8 @@ function slantPane(a, b, outward, half) {
 
 export function mount(box, opts) {
     const { profile, palette, keyPanels, names, tones, onPick } = opts;
+    CABIN_HALF = profile.cabinHalf || 0.74;
+    const wheels = profile.wheels || [220, 770];
     box.innerHTML = '';
     let running = false, idle = 0;   // the draw loop's state; see wake()
 
@@ -104,14 +106,14 @@ export function mount(box, opts) {
 
     // Body and cabin.
     const paintMat = new THREE.MeshStandardMaterial({ color: 0xe4e7ec, roughness: 0.45, metalness: 0.15 });
-    car.add(new THREE.Mesh(extrude(bodyShape(profile.body), BODY_HALF, 0.08), paintMat));
+    car.add(new THREE.Mesh(extrude(bodyShape(profile.body, wheels), BODY_HALF, 0.08), paintMat));
     const cabinMat = new THREE.MeshStandardMaterial({ color: 0xd3d8df, roughness: 0.5, metalness: 0.1 });
     car.add(new THREE.Mesh(extrude(shapeFrom(profile.cabin), CABIN_HALF, 0.04), cabinMat));
 
     // Wheels.
     const tyreMat = new THREE.MeshStandardMaterial({ color: 0x24272d, roughness: 0.9 });
     const hubMat = new THREE.MeshStandardMaterial({ color: 0xc7ccd4, roughness: 0.3, metalness: 0.6 });
-    for (const cx of [220, 770]) {
+    for (const cx of wheels) {
         for (const side of [-1, 1]) {
             const tyre = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 0.3, 32), tyreMat);
             tyre.rotation.x = Math.PI / 2;
@@ -129,8 +131,8 @@ export function mount(box, opts) {
         new THREE.CircleGeometry(1, 48),
         new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.12 }));
     shadow.rotation.x = -Math.PI / 2;
-    shadow.scale.set(4.9, 1.3, 1);
-    shadow.position.y = 0.002;
+    shadow.scale.set((profile.rear - profile.front) / 100 * 0.57, 1.3, 1);
+    shadow.position.set(wx((profile.front + profile.rear) / 2), 0.002, 0);
     scene.add(shadow);
 
     // Panels: one material per panel, shared by both flanks.
@@ -181,18 +183,19 @@ export function mount(box, opts) {
         g.computeVertexNormals();
         return g;
     }
-    const front = wx(70) - 0.095, rear = wx(935) + 0.095;
-    addPanel(facePane(front, 207, 245, -0.86, 0.86), 'Front Bumper');
+    const front = wx(profile.front) - 0.095, rear = wx(profile.rear) + 0.095;
+    const hl = profile.headlightY, tl = profile.tailLightY;
+    addPanel(facePane(front, profile.bumperY[0], 245, -0.86, 0.86), 'Front Bumper');
     addPanel(facePane(rear, 216, 245, -0.86, 0.86), 'Rear Bumper');
-    addPanel(facePane(front, 191, 204, -0.84, -0.42), 'Headlight Right');
-    addPanel(facePane(front, 191, 204, 0.42, 0.84), 'Headlight Left');
-    addPanel(facePane(rear, 198, 213, -0.84, -0.46), 'Tail Light Right');
-    addPanel(facePane(rear, 198, 213, 0.46, 0.84), 'Tail Light Left');
+    addPanel(facePane(front, hl[0], hl[1], -0.84, -0.42), 'Headlight Right');
+    addPanel(facePane(front, hl[0], hl[1], 0.42, 0.84), 'Headlight Left');
+    addPanel(facePane(rear, tl[0], tl[1], -0.84, -0.46), 'Tail Light Right');
+    addPanel(facePane(rear, tl[0], tl[1], 0.46, 0.84), 'Tail Light Left');
 
     // Mirrors: a small block out from each door, at the foot of the windshield.
     for (const [key, side] of [['Mirror Left', 1], ['Mirror Right', -1]]) {
         const g = new THREE.BoxGeometry(0.26, 0.15, 0.2);
-        g.translate(wx(368), wy(132), side * (BODY_HALF + 0.1));
+        g.translate(wx(profile.mirror[0]), wy(profile.mirror[1]), side * (BODY_HALF + 0.1));
         addPanel(g, key);
     }
 
@@ -200,13 +203,21 @@ export function mount(box, opts) {
     const c = profile.cabin;   // [wsBaseX, wsBaseY, roofFrontX, roofY, roofRearX, roofY, rearBaseX, rearBaseY]
     const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
     const wsBase = [c[0], c[1]], wsTop = [c[2], c[3]], rwTop = [c[4], c[5]], rwBase = [c[6], c[7]];
-    addPanel(slantPane(lerp(wsBase, wsTop, 0.06), lerp(wsBase, wsTop, 0.94), [-0.012, 0.012]), 'Front WS');
-    addPanel(slantPane(lerp(rwTop, rwBase, 0.06), lerp(rwTop, rwBase, 0.94), [0.012, 0.012]), 'Rear WS');
+    // Lifted off the cabin square to the glass, clear of its rounded edge -
+    // an upright van windshield needs it as much as a raked sedan one.
+    const outOf = (from, to) => {
+        const dx = wx(to[0]) - wx(from[0]), dy = wy(to[1]) - wy(from[1]), len = Math.hypot(dx, dy) || 1;
+        return [-dy / len * 0.05, dx / len * 0.05];
+    };
+    addPanel(slantPane(lerp(wsBase, wsTop, 0.06), lerp(wsBase, wsTop, 0.94), outOf(wsBase, wsTop)), 'Front WS');
+    addPanel(slantPane(lerp(rwTop, rwBase, 0.06), lerp(rwTop, rwBase, 0.94), outOf(rwTop, rwBase)), 'Rear WS');
 
-    // Hood, roof and trunk: the top faces of the body and the cabin.
-    const b = profile.body;    // ..., hood front (120,158), hood back (330,140), trunk front (700,138), trunk back (880,150), ...
-    addPanel(slantPane([b[6], b[7]], [b[8], b[9]], [0, 0.085], BODY_HALF - 0.06), 'Hood');
-    addPanel(slantPane([b[10], b[11]], [b[12], b[13]], [0, 0.085], BODY_HALF - 0.06), 'Trunk');
+    // Hood, roof and trunk. The trunk is whatever closes the back: a boot
+    // lid on a sedan, the tailgate of a hatch, SUV or van, a pickup's bed.
+    const h = profile.hood, t = profile.trunk;
+    addPanel(slantPane([h[0], h[1]], [h[2], h[3]], [0, 0.085], BODY_HALF - 0.06), 'Hood');
+    // An upright tailgate sits between the tail lights.
+    addPanel(slantPane(t.a, t.b, t.out, t.out[0] ? 0.42 : BODY_HALF - 0.06), 'Trunk');
     addPanel(slantPane(lerp(wsTop, rwTop, 0.04), lerp(wsTop, rwTop, 0.96), [0, 0.042]), 'Roof');
 
     // Sunroof, laid on the roof. Its top-view outline is x along the car,
@@ -219,7 +230,7 @@ export function mount(box, opts) {
         shape.closePath();
         const g = new THREE.ShapeGeometry(shape);
         g.rotateX(Math.PI / 2);
-        g.translate(0, wy(ROOF_Y) + 0.055, 0);
+        g.translate(0, wy(profile.roofY) + 0.055, 0);
         addPanel(g, 'Sunroof');
     }
 
@@ -332,9 +343,20 @@ export function mount(box, opts) {
         idle = 0;
         requestAnimationFrame(frame);
     }
-    new ResizeObserver(() => { size(); wake(); }).observe(box);
+    const observer = new ResizeObserver(() => { size(); wake(); });
+    observer.observe(box);
     size();
     wake();
 
-    return { setTone, wake };
+    // Letting go of the car when it is redrawn in another body style: a
+    // browser allows only a handful of live 3D canvases.
+    function dispose() {
+        observer.disconnect();
+        controls.dispose();
+        renderer.dispose();
+        renderer.forceContextLoss();
+        box.innerHTML = '';
+    }
+
+    return { setTone, wake, dispose };
 }

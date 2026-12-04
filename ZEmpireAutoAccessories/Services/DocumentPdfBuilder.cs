@@ -351,7 +351,7 @@ namespace ZEmpireAutoAccessories.Services
         /// left out: a gap the customer can see is a gap the shop cannot
         /// later fill in.
         /// </param>
-        public static byte[] BuildVehicleChecklistPdf(VehicleChecklist checklist, IEnumerable<Panel> walkaround)
+        public static byte[] BuildVehicleChecklistPdf(VehicleChecklist checklist, IEnumerable<Panel> walkaround, CarBodyStyle? bodyStyle = null)
         {
             var panels = walkaround.ToList();
             var issues = checklist.Details.Count(d =>
@@ -395,7 +395,7 @@ namespace ZEmpireAutoAccessories.Services
                         var diagramRows = WalkaroundPanels.Rows(panels, checklist.Details);
                         if (diagramRows.Count > 0)
                         {
-                            column.Item().PaddingHorizontal(50).Svg(ChecklistDiagram.Svg(diagramRows, interactive: false));
+                            column.Item().PaddingHorizontal(50).Svg(ChecklistDiagram.Svg(diagramRows, interactive: false, bodyStyle));
                             column.Item().AlignCenter().Row(legend =>
                             {
                                 legend.Spacing(12);
