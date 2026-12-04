@@ -7,7 +7,6 @@
 }
 
 <style>
-    .search-actions { display:flex; gap:8px; margin-top:8px; }
 
     .cust-cell { display:flex; align-items:center; gap:11px; }
     .cust-avatar { width:38px; height:38px; border-radius:50%; flex:none; display:grid; place-items:center;
@@ -66,12 +65,10 @@
         <tbody>
             @foreach (var item in Model)
             {
-                var initials = string.Join("", (item.FullName ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                                    .Take(2).Select(p => char.ToUpper(p[0])));
                 <tr>
                     <td>
                         <div class="cust-cell">
-                            <span class="cust-avatar">@(string.IsNullOrEmpty(initials) ? "?" : initials)</span>
+                            <span class="cust-avatar">@PersonName.Initials(item.FullName)</span>
                             <div>
                                 <div class="cust-name">@item.FullName</div>
                                 <div class="cust-since">Since @item.CreatedAt.ToString("MMM yyyy")</div>

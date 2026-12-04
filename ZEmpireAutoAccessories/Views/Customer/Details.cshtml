@@ -2,21 +2,11 @@
 
 @{
     ViewData["Title"] = "Customer Details";
-    var initials = string.Join("", (Model.FullName ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                        .Take(2).Select(p => char.ToUpper(p[0])));
 }
 
 <style>
-    .cust-hero { display:flex; align-items:center; gap:18px; background:#fff; border:1px solid #e8ebf0; border-radius:14px;
-                 padding:22px 24px; margin-bottom:22px; }
     .cust-hero-avatar { width:64px; height:64px; border-radius:50%; flex:none; display:grid; place-items:center;
                         font-weight:700; font-size:22px; color:#fff; background:linear-gradient(135deg,var(--zx-red),var(--zx-red2)); }
-    .cust-hero h1 { font-family:'Oswald',system-ui,sans-serif; font-weight:700; font-size:21px; margin:0 0 4px; color:#0b0b0c; }
-    .cust-hero .meta { color:#7b8290; font-size:13.5px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
-    .cust-hero .meta span { display:inline-flex; align-items:center; gap:6px; }
-    .cust-hero .meta svg { color:#98a0ad; }
-    .cust-hero .actions { margin-left:auto; display:flex; gap:8px; flex:none; }
-    .btn-outline-danger, .btn-outline-secondary { display:inline-flex; align-items:center; gap:7px; }
     .zx-card-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
     .zx-card h6 { font-weight:700; color:#0b0b0c; margin:0; }
     .cust-stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; margin:-8px 0 22px; }
@@ -41,8 +31,8 @@
     .hist-more:hover { text-decoration:underline; }
 </style>
 
-<div class="cust-hero">
-    <span class="cust-hero-avatar">@(string.IsNullOrEmpty(initials) ? "?" : initials)</span>
+<div class="zx-hero">
+    <span class="cust-hero-avatar">@PersonName.Initials(Model.FullName)</span>
     <div>
         <h1>@Model.FullName</h1>
         <div class="meta">
@@ -53,10 +43,6 @@
             <span>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
                 Customer since @Model.CreatedAt.ToString("MMM d, yyyy")
-            </span>
-            <span>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 16H9m10 0h3v-3.15a1 1 0 0 0-.84-.99L16 11l-2.7-3.6a1 1 0 0 0-.8-.4H5.24a2 2 0 0 0-1.8 1.1l-.8 1.63A6 6 0 0 0 2 12.42V16h2"/><circle cx="6.5" cy="16.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/></svg>
-                @Model.Vehicles.Count vehicle@(Model.Vehicles.Count == 1 ? "" : "s")
             </span>
         </div>
     </div>
@@ -199,7 +185,6 @@
                                     <th>@(tab.Key == "warranties" ? "Starts" : "Date")</th>
                                     <th>Status</th>
                                     @if (tab.Money) { <th class="text-end">Total</th> }
-                                    <th></th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -211,13 +196,8 @@
                                             @if (row.Note != null) { <div class="hist-note">@row.Note</div> }
                                         </td>
                                         <td>@(row.Date == DateTime.MinValue ? "—" : row.Date.ToString("MMM d, yyyy"))</td>
-                                        <td><span class="status-pill @StatusTone(row.Status)">@row.Status</span></td>
+                                        <td><span class="badge badge-@row.Status.Replace(" ", "").ToLowerInvariant()">@row.Status</span></td>
                                         @if (tab.Money) { <td class="text-end">@(row.Amount is { } amt ? Money.Peso(amt) : "—")</td> }
-                                        <td class="text-end">
-                                            <a asp-controller="@tab.Controller" asp-action="Details" asp-route-id="@row.Id" zx-return class="icon-btn" title="Open">
-                                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
-                                            </a>
-                                        </td>
                                     </tr>
                                 }
                             </tbody>
@@ -253,14 +233,3 @@
     </script>
 }
 
-@functions {
-    // The colour of a status, by what it means for the shop.
-    private static string StatusTone(string status) => status switch
-    {
-        "Paid" or "Completed" or "Converted" or "Active" => "is-good",
-        "Pending" or "In Progress" or "Draft" => "is-waiting",
-        "Cancelled" or "Refunded" or "Voided" or "Expired" => "is-bad",
-        "Claimed" => "is-info",
-        _ => "",
-    };
-}

@@ -1346,3 +1346,37 @@ a.zx-pager-btn:hover { border-color: var(--zx-ink); color: var(--zx-ink); }
 }
 
 .line-kind button:focus-visible { box-shadow: 0 0 0 .2rem var(--zx-ring); outline: none; }
+
+/* ---- record header (Details pages) ----------------------------------
+   One header for every record: icon or avatar, name, a line of facts,
+   the actions on the right. */
+.zx-hero { display: flex; align-items: center; gap: 18px; background: #fff; border: 1px solid #e8ebf0; border-radius: 14px;
+           padding: 22px 24px; margin-bottom: 22px; }
+.zx-hero-icon { width: 56px; height: 56px; border-radius: 14px; flex: none; display: grid; place-items: center;
+                background: linear-gradient(135deg, #fde8e9, #fbd3d5); color: #c0202a; }
+.zx-hero h1 { font-family: 'Oswald', system-ui, sans-serif; font-weight: 700; font-size: 21px; margin: 0 0 4px; color: #0b0b0c; }
+.zx-hero .meta { color: #7b8290; font-size: 13.5px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.zx-hero .meta span { display: inline-flex; align-items: center; gap: 6px; }
+.zx-hero .meta svg { color: #98a0ad; }
+.zx-hero .actions { margin-left: auto; display: flex; gap: 8px; flex: none; }
+.zx-hero .actions .btn { display: inline-flex; align-items: center; gap: 7px; }
+.zx-hero > div:not(.actions) { flex: 1 1 auto; min-width: 0; }
+/* A phone: the buttons go under the name, full width, instead of
+   squeezing the name into a column or running off the card. */
+@media (max-width: 575.98px) {
+  .zx-hero { flex-wrap: wrap; padding: 18px; gap: 14px; }
+  .zx-hero .actions { margin-left: 0; width: 100%; }
+  .zx-hero .actions .btn { flex: 1 1 0; justify-content: center; min-height: 44px; }
+}
+
+/* The label / value list under a record header. */
+.zx-dl dt { color: #7b8290; font-weight: 600; font-size: 12.5px; text-transform: uppercase; letter-spacing: .3px; }
+.zx-dl dd { margin-bottom: 14px; font-size: 15px; color: #0b0b0c; }
+
+/* Search / Clear under a list's search box. */
+.search-actions { display: flex; gap: 8px; margin-top: 8px; margin-bottom: 18px; }
+
+/* ---- Delete pages ---------------------------------------------------- */
+.zx-confirm .alert-danger { display: flex; align-items: flex-start; gap: 10px; }
+.zx-confirm .alert-danger svg { flex: none; margin-top: 2px; }
+.zx-confirm .btn { display: inline-flex; align-items: center; gap: 7px; }

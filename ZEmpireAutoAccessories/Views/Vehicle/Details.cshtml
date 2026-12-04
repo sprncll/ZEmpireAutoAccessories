@@ -2,8 +2,6 @@
 
 @{
     ViewData["Title"] = "Vehicle Details";
-    var ownerInitials = string.Join("", (Model.Customer.FullName ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                            .Take(2).Select(p => char.ToUpper(p[0])));
 }
 
 <style>
@@ -79,7 +77,7 @@
         <dt class="col-sm-3">Owner</dt>
         <dd class="col-sm-9">
             <a asp-controller="Customer" asp-action="Details" asp-route-id="@Model.CustomerID" class="owner-card" style="text-decoration:none;" zx-return>
-                <span class="owner-avatar">@(string.IsNullOrEmpty(ownerInitials) ? "?" : ownerInitials)</span>
+                <span class="owner-avatar">@PersonName.Initials(Model.Customer.FullName)</span>
                 <span>
                     <div class="name">@Model.Customer.FullName</div>
                     <div class="contact">@(Model.Customer.ContactNumber ?? "No contact number")</div>

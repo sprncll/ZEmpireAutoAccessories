@@ -32,3 +32,19 @@ public class UiRuleTests
         Assert.Equal(kind, k);
     }
 }
+
+public class PersonNameInitialsTests
+{
+    [Theory]
+    [InlineData("Juan Dela Cruz", "JD")]
+    [InlineData("  maria   santos ", "MS")]
+    [InlineData("Cher", "C")]
+    [InlineData("", "?")]
+    [InlineData(null, "?")]
+    public void Initials_are_the_first_two_words(string? name, string expected) =>
+        Assert.Equal(expected, ZEmpireAutoAccessories.Models.PersonName.Initials(name));
+
+    [Fact]
+    public void Initials_use_the_given_fallback() =>
+        Assert.Equal("U", ZEmpireAutoAccessories.Models.PersonName.Initials(" ", "U"));
+}

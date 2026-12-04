@@ -17,6 +17,17 @@ namespace ZEmpireAutoAccessories.Models
     public static class PersonName
     {
         /// <summary>
+        /// The letters on a round avatar: the first letter of the first two
+        /// words, "Juan Dela Cruz" -> "JD". The fallback when there is no name.
+        /// </summary>
+        public static string Initials(string? name, string fallback = "?")
+        {
+            var initials = string.Concat((name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Take(2).Select(p => char.ToUpperInvariant(p[0])));
+            return initials.Length == 0 ? fallback : initials;
+        }
+
+        /// <summary>
         /// The two boxes as the one stored name. Extra spaces between or
         /// around the parts are collapsed, so "Juan " and " Dela  Cruz" still
         /// store as "Juan Dela Cruz".

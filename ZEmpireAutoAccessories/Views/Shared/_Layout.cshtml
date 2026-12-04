@@ -4,9 +4,7 @@
     var fullName = User.FindFirst(AppClaims.FullName)?.Value
                    ?? User.Identity?.Name ?? "User";
     var role = User.FindFirst(ClaimTypes.Role)?.Value ?? "";
-    var initials = string.Join("", fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                        .Take(2).Select(p => char.ToUpper(p[0])));
-    if (string.IsNullOrEmpty(initials)) { initials = "U"; }
+    var initials = PersonName.Initials(fullName, "U");
 
     // The menu, already narrowed to what this user may open - see AppNav.
     var navGroups = signedIn ? AppNav.For(User) : Array.Empty<NavGroup>();
