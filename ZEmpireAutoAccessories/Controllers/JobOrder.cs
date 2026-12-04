@@ -65,6 +65,64 @@ namespace ZEmpireAutoAccessories.Controllers
             return View(jobOrders);
         }
 
+        /// <summary>One car on the job order board.</summary>
+        public sealed record BoardCard(
+            int Id, string Number, string Plate, string Car, string Customer, string? Assigned,
+            DateTime Date, string Status, bool HasChecklist, int? InvoiceId, string? InvoiceNumber,
+            string? InvoiceStatus, decimal Owed);
+
+        /// <summary>The board's columns, left to right.</summary>
+        public sealed record BoardColumn(string Key, string Title, string Hint, IReadOnlyList<BoardCard> Cards);
+
+        // GET: JobOrder/Board
+        //
+        // The shop floor at a glance: every car waiting, being worked on, done
+        // and waiting to be paid for, and lately released. A card moves on
+        // with one tap, through SetStatus and its rules like anywhere else.
+        public async Task<IActionResult> Board()
+        {
+            var since = PhTime.Today.AddDays(-14);
+            var rows = await _context.JobOrders
+                .Where(j => j.Status == "Pending" || j.Status == "In Progress"
+                            || (j.Status == "Completed" && j.JobOrderDate >= since))
+                .OrderBy(j => j.JobOrderDate)
+                .Select(j => new
+                {
+                    j.JobOrderID, j.JobOrderNumber, j.Status, j.JobOrderDate,
+                    Plate = j.Vehicle.PlateNumber, j.Vehicle.Brand, j.Vehicle.Model,
+                    Customer = j.Customer.FullName,
+                    Assigned = j.AssignedEmployee != null ? j.AssignedEmployee.FirstName + " " + j.AssignedEmployee.LastName : null,
+                    HasChecklist = _context.VehicleChecklists.Any(c => c.JobOrderID == j.JobOrderID),
+                    Invoice = j.ServiceInvoices
+                        .Where(i => i.Status != "Cancelled" && i.Status != "Voided")
+                        .OrderByDescending(i => i.InvoiceDate)
+                        .Select(i => new { i.ServiceInvoiceID, i.InvoiceNumber, i.Status, i.TotalAmount, i.AmountPaid })
+                        .FirstOrDefault(),
+                })
+                .ToListAsync();
+
+            var cards = rows.Select(r => new BoardCard(
+                r.JobOrderID, r.JobOrderNumber, r.Plate ?? "No plate",
+                string.Join(" ", new[] { r.Brand, r.Model }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                r.Customer, r.Assigned, r.JobOrderDate, r.Status, r.HasChecklist,
+                r.Invoice?.ServiceInvoiceID, r.Invoice?.InvoiceNumber, r.Invoice?.Status,
+                r.Invoice == null ? 0m : Math.Max(0m, r.Invoice.TotalAmount - r.Invoice.AmountPaid))).ToList();
+
+            bool Paid(BoardCard c) => c.InvoiceStatus == "Paid";
+            var columns = new List<BoardColumn>
+            {
+                new("Pending", "Waiting", "Checked in, not started",
+                    cards.Where(c => c.Status == "Pending").ToList()),
+                new("In Progress", "In progress", "Being worked on",
+                    cards.Where(c => c.Status == "In Progress").ToList()),
+                new("Completed", "Done", "Finished, waiting to be paid for",
+                    cards.Where(c => c.Status == "Completed" && !Paid(c)).ToList()),
+                new("Released", "Released", "Paid and handed back, last 14 days",
+                    cards.Where(c => c.Status == "Completed" && Paid(c)).OrderByDescending(c => c.Date).ToList()),
+            };
+            return View(columns);
+        }
+
         // GET: JobOrder/Details/5
         public async Task<IActionResult> Details(int? id)
         {
@@ -180,6 +238,56 @@ namespace ZEmpireAutoAccessories.Controllers
                 .ToListAsync();
 
             return Json(vehicles);
+        }
+
+        // POST: JobOrder/QuickCustomer
+        //
+        // A walk-in is new more often than not, and leaving the job order to
+        // add them in Customers loses what has been typed. The same panel and
+        // rules as the sale and the quotation - see Services/QuickCustomer.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> QuickCustomer(string? lastName, string? firstName, string? contactNumber)
+        {
+            var result = await Services.QuickCustomer.Add(_context, lastName, firstName, contactNumber);
+            return result.Error != null
+                ? Json(new { error = result.Error })
+                : Json(new { id = result.Id, name = result.Name });
+        }
+
+        // POST: JobOrder/QuickVehicle
+        //
+        // A new customer has no car on file, and a job order needs one: added
+        // here, with the same plate rules as the Vehicles module.
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> QuickVehicle(int customerId, string? plateNumber, string? brand, string? model, int vehicleClassificationId)
+        {
+            if (!await _context.Customers.AnyAsync(c => c.CustomerID == customerId))
+                return Json(new { error = "Pick the customer first." });
+            if (!await _context.VehicleClassifications.AnyAsync(c => c.VehicleClassificationID == vehicleClassificationId))
+                return Json(new { error = "Pick what kind of vehicle it is." });
+
+            var vehicle = new Vehicle
+            {
+                CustomerID = customerId,
+                VehicleClassificationID = vehicleClassificationId,
+                PlateNumber = plateNumber?.Trim(),
+                Brand = string.IsNullOrWhiteSpace(brand) ? null : brand.Trim(),
+                Model = string.IsNullOrWhiteSpace(model) ? null : model.Trim(),
+            };
+            var problems = new List<System.ComponentModel.DataAnnotations.ValidationResult>();
+            var context = new System.ComponentModel.DataAnnotations.ValidationContext(vehicle);
+            if (!System.ComponentModel.DataAnnotations.Validator.TryValidateObject(vehicle, context, problems, validateAllProperties: true))
+                return Json(new { error = problems.First().ErrorMessage });
+
+            VehicleController.NormalizePlateNumber(vehicle);
+            if (await _context.Vehicles.AnyAsync(v => v.PlateNumber == vehicle.PlateNumber))
+                return Json(new { error = $"Plate number '{vehicle.PlateNumber}' is already registered to another vehicle." });
+
+            _context.Vehicles.Add(vehicle);
+            await _context.SaveChangesAsync();
+            return Json(new { id = vehicle.VehicleID, text = vehicle.PlateNumber + " - " + vehicle.Brand + " " + vehicle.Model });
         }
 
         // GET: JobOrder/Pdf/5
@@ -788,15 +896,20 @@ namespace ZEmpireAutoAccessories.Controllers
         // POST: JobOrder/SetStatus
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> SetStatus(int id, string status)
+        public async Task<IActionResult> SetStatus(int id, string status, string? returnUrl = null)
         {
+            // From the board, the answer goes back to the board.
+            IActionResult Done() => BackLink.IsSafe(returnUrl)
+                ? Redirect(returnUrl!)
+                : RedirectToAction(nameof(Details), new { id });
+
             var allowed = new[] { "Pending", "In Progress", "Completed", "Cancelled" };
             if (!allowed.Contains(status))
                 return BadRequest();
 
             var jobOrder = await _context.JobOrders.FindAsync(id);
             if (jobOrder == null)
-                return RedirectToAction(nameof(Details), new { id });
+                return Done();
 
             // The rules a job's status keeps, whoever is asking and however
             // the request arrives - the screen only offers the moves that
@@ -804,7 +917,8 @@ namespace ZEmpireAutoAccessories.Controllers
             if (await StatusRefusal(jobOrder, status) is { } refusal)
             {
                 TempData["StatusError"] = refusal;
-                return RedirectToAction(nameof(Details), new { id });
+                TempData["StatusErrorFor"] = jobOrder.JobOrderNumber;
+                return Done();
             }
 
             // Completing a job order is the moment its products are actually
@@ -832,6 +946,7 @@ namespace ZEmpireAutoAccessories.Controllers
                 // completing it against inventory that isn't there.
                 await tx.RollbackAsync();
                 TempData["StatusError"] = ex.Message;
+                TempData["StatusErrorFor"] = jobOrder.JobOrderNumber;
 
                 // The only stock problem that is fixed somewhere else, so the
                 // banner carries a way to get there.
@@ -839,7 +954,7 @@ namespace ZEmpireAutoAccessories.Controllers
                     TempData["StatusErrorFix"] = "CutSize";
             }
 
-            return RedirectToAction(nameof(Details), new { id });
+            return Done();
         }
 
         // JobOrder is ON DELETE RESTRICT from ServiceInvoice, VehicleChecklist and Warranty.
@@ -891,6 +1006,11 @@ namespace ZEmpireAutoAccessories.Controllers
                 .Select(e => new { e.EmployeeID, Display = e.FirstName + " " + e.LastName })
                 .ToListAsync();
             ViewData["AssignedEmployeeID"] = new SelectList(employees, "EmployeeID", "Display", jobOrder?.AssignedEmployeeID);
+
+            // For adding a vehicle from the form itself.
+            ViewData["Classifications"] = new SelectList(
+                await _context.VehicleClassifications.OrderBy(c => c.ClassificationName).ToListAsync(),
+                "VehicleClassificationID", "ClassificationName");
         }
 
         // Rendered as plain <option> tags in the view (not asp-items) so each

@@ -113,6 +113,7 @@
             select.dispatchEvent(new Event('change', { bubbles: true }));
 
             open(false);
+            if (window.zxToast) { window.zxToast('Customer added'); }
             last.value = '';
             first.value = '';
             number.value = '';

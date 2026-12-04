@@ -1,0 +1,238 @@
+@model IReadOnlyList<ZEmpireAutoAccessories.Controllers.JobOrderController.BoardColumn>
+@{
+    ViewData["Title"] = "Job Order Board";
+    var here = BackLink.Here(Context.Request);
+    var error = TempData["StatusError"] as string;
+    var errorFor = TempData["StatusErrorFor"] as string;
+    var total = Model.Take(2).Sum(c => c.Cards.Count);
+
+    // The one move each column offers, forward along the floor.
+    (string Status, string Label)? NextFor(string column) => column switch
+    {
+        "Pending" => ("In Progress", "Start work"),
+        "In Progress" => ("Completed", "Mark done"),
+        _ => null,
+    };
+    string Age(DateTime d)
+    {
+        var days = (PhTime.Today - d.Date).Days;
+        return days <= 0 ? "Today" : days == 1 ? "Yesterday" : $"{days} days";
+    }
+}
+
+<style>
+    .jb-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .jb-view { display: inline-flex; padding: 4px; border-radius: 12px; background: #eceef2; }
+    .jb-view a { padding: 7px 16px; border-radius: 9px; font-weight: 600; font-size: 13.5px; color: #5d6472; text-decoration: none; }
+    .jb-view a.is-on { background: #fff; color: #0b0b0c; box-shadow: 0 1px 3px rgba(15,23,42,.12); }
+
+    .jb-board { display: grid; grid-template-columns: repeat(4, minmax(240px, 1fr)); gap: 14px; align-items: start; }
+    .jb-col { background: #eceef2; border-radius: 16px; padding: 10px; min-height: 160px; transition: background .15s, box-shadow .15s; }
+    .jb-col.is-target { background: #e3e8f1; box-shadow: inset 0 0 0 2px #2563eb; }
+    .jb-col-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 10px; }
+    .jb-col-head h2 { font-size: 15px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 8px; }
+    .jb-col-head .dot { width: 9px; height: 9px; border-radius: 50%; }
+    .jb-col[data-col="Pending"] .dot { background: #f59e0b; }
+    .jb-col[data-col="In Progress"] .dot { background: #2563eb; }
+    .jb-col[data-col="Completed"] .dot { background: #16a34a; }
+    .jb-col[data-col="Released"] .dot { background: #64748b; }
+    .jb-count { font-weight: 700; font-size: 12px; background: #fff; border-radius: 999px; padding: 2px 9px; color: #5d6472; }
+    .jb-hint { font-size: 12px; color: #7b8290; padding: 0 6px 10px; margin-top: -6px; }
+    .jb-empty { font-size: 13px; color: #98a0ad; text-align: center; padding: 18px 6px; border: 1.5px dashed #d3d8e0; border-radius: 12px; }
+
+    .jb-card { background: #fff; border: 1px solid #e3e6ec; border-radius: 14px; padding: 12px 13px; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(15,23,42,.05); }
+    .jb-card[draggable="true"] { cursor: grab; }
+    .jb-card.is-dragging { opacity: .45; }
+    .jb-plate { display: inline-block; font-family: 'Oswald', system-ui, sans-serif; font-weight: 700; font-size: 17px; letter-spacing: .6px;
+                border: 2px solid #0b0b0c; border-radius: 6px; padding: 0 8px; line-height: 1.35; background: #fff; }
+    .jb-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .jb-age { font-size: 12px; color: #7b8290; white-space: nowrap; }
+    .jb-car { font-weight: 700; margin-top: 8px; font-size: 14.5px; }
+    .jb-who { color: #4b5563; font-size: 13.5px; }
+    .jb-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .jb-tag { font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 2px 9px; background: #f1f3f6; color: #4b5563; text-decoration: none; }
+    .jb-tag.warn { background: rgba(245,158,11,.17); color: #b45309; }
+    .jb-tag.ok { background: rgba(22,163,74,.14); color: #15803d; }
+    .jb-tag.bad { background: rgba(220,38,38,.13); color: #b91c1c; }
+    .jb-actions { display: flex; gap: 8px; margin-top: 10px; }
+    .jb-actions form { flex: 1 1 auto; margin: 0; }
+    .jb-actions .btn { width: 100%; min-height: 40px; justify-content: center; font-weight: 700; }
+    .jb-actions .jb-open { flex: 0 0 auto; width: auto; }
+    .jb-num { font-size: 12px; color: #7b8290; }
+
+    /* A phone: one column at a time, swiped sideways. */
+    @@media (max-width: 991.98px) {
+        .jb-board { grid-template-columns: repeat(4, 86vw); overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px;
+                    margin: 0 -14px; padding-left: 14px; padding-right: 14px; scroll-padding: 14px; }
+        .jb-col { scroll-snap-align: start; }
+        .jb-tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; }
+        .jb-tabs a { flex: 0 0 auto; padding: 8px 14px; border-radius: 999px; background: #fff; border: 1px solid #e8ebf0;
+                     font-weight: 600; font-size: 13.5px; color: #4b5563; text-decoration: none; }
+        .jb-tabs a b { margin-left: 4px; color: #0b0b0c; }
+    }
+    @@media (min-width: 992px) { .jb-tabs { display: none; } }
+</style>
+
+<div class="zx-page-head">
+    <h1>Job Order Board</h1>
+    <div class="jb-head-actions">
+        <div class="jb-view" role="tablist">
+            <a asp-action="Index">List</a>
+            <a asp-action="Board" class="is-on" aria-current="page">Board</a>
+        </div>
+        <a class="btn btn-zx" asp-action="Create" zx-return>+ New Job Order</a>
+    </div>
+</div>
+<p class="zx-page-sub">@total car@(total == 1 ? "" : "s") in the shop. Tap a button to move a car on<span class="d-none d-lg-inline">, or drag its card to the next column</span>.</p>
+
+@if (error != null)
+{
+    <div class="alert alert-warning">
+        @if (errorFor != null) { <strong>@errorFor:</strong> }
+        @error
+    </div>
+}
+
+<nav class="jb-tabs" aria-label="Columns">
+    @foreach (var col in Model)
+    {
+        <a href="#col-@col.Key.Replace(" ", "")" data-jump>@col.Title <b>@col.Cards.Count</b></a>
+    }
+</nav>
+
+<div class="jb-board" id="jbBoard">
+    @foreach (var col in Model)
+    {
+        var next = NextFor(col.Key);
+        var accepts = col.Key is "Pending" or "In Progress" or "Completed";
+        <section class="jb-col" id="col-@col.Key.Replace(" ", "")" data-col="@col.Key" data-accepts="@(accepts ? "1" : "0")">
+            <div class="jb-col-head">
+                <h2><span class="dot"></span>@col.Title</h2>
+                <span class="jb-count">@col.Cards.Count</span>
+            </div>
+            <div class="jb-hint">@col.Hint</div>
+
+            @foreach (var c in col.Cards)
+            {
+                <article class="jb-card" draggable="@(col.Key != "Released" ? "true" : "false")" data-id="@c.Id" data-status="@c.Status">
+                    <div class="jb-top">
+                        <span class="jb-plate">@c.Plate</span>
+                        <span class="jb-age" title="@c.Date.ToString("MMM d, yyyy h:mm tt")">@Age(c.Date)</span>
+                    </div>
+                    <div class="jb-car">@(string.IsNullOrEmpty(c.Car) ? "Vehicle" : c.Car)</div>
+                    <div class="jb-who">@c.Customer</div>
+                    <div class="jb-meta">
+                        <span class="jb-num">@c.Number</span>
+                        @if (c.Assigned != null) { <span class="jb-tag">@c.Assigned</span> }
+                        @if (col.Key is "Pending" or "In Progress")
+                        {
+                            @if (c.HasChecklist)
+                            {
+                                <span class="jb-tag ok">Checklist done</span>
+                            }
+                            else
+                            {
+                                <a class="jb-tag warn" asp-controller="VehicleChecklist" asp-action="ForJobOrder" asp-route-jobOrderId="@c.Id" asp-route-returnUrl="@here">Walk the car</a>
+                            }
+                        }
+                        @if (col.Key == "Completed")
+                        {
+                            @if (c.InvoiceId == null)
+                            {
+                                <span class="jb-tag bad">Not invoiced</span>
+                            }
+                            else
+                            {
+                                <span class="jb-tag bad">@Money.Peso(c.Owed) to collect</span>
+                            }
+                        }
+                    </div>
+                    <div class="jb-actions">
+                        @if (next is { } move)
+                        {
+                            <form asp-action="SetStatus" method="post">
+                                <input type="hidden" name="id" value="@c.Id" />
+                                <input type="hidden" name="status" value="@move.Status" />
+                                <input type="hidden" name="returnUrl" value="@here" />
+                                <button type="submit" class="btn btn-zx">@move.Label &rsaquo;</button>
+                            </form>
+                        }
+                        else if (col.Key == "Completed")
+                        {
+                            @if (c.InvoiceId is { } invoiceId)
+                            {
+                                <a class="btn btn-zx" asp-controller="ServiceInvoice" asp-action="Details" asp-route-id="@invoiceId" asp-route-returnUrl="@here">Take payment &rsaquo;</a>
+                            }
+                            else
+                            {
+                                <a class="btn btn-zx" asp-controller="ServiceInvoice" asp-action="Create" asp-route-jobOrderId="@c.Id" asp-route-returnUrl="@here">Invoice &rsaquo;</a>
+                            }
+                        }
+                        <a class="btn btn-outline-secondary jb-open" asp-action="Details" asp-route-id="@c.Id" asp-route-returnUrl="@here">Open</a>
+                    </div>
+                </article>
+            }
+            @if (col.Cards.Count == 0)
+            {
+                <div class="jb-empty">No cars here</div>
+            }
+        </section>
+    }
+</div>
+
+@* Dragging a card to another column sends the same SetStatus as the
+   buttons: the rules are the server's either way. *@
+<form id="jbMove" asp-action="SetStatus" method="post" hidden>
+    <input type="hidden" name="id" />
+    <input type="hidden" name="status" />
+    <input type="hidden" name="returnUrl" value="@here" />
+</form>
+
+@section Scripts {
+    <script>
+        (function () {
+            var board = document.getElementById('jbBoard');
+            var move = document.getElementById('jbMove');
+            var dragged = null;
+
+            board.addEventListener('dragstart', function (e) {
+                var card = e.target.closest('.jb-card[draggable="true"]');
+                if (!card) { return; }
+                dragged = card;
+                card.classList.add('is-dragging');
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', card.dataset.id);
+            });
+            board.addEventListener('dragend', function () {
+                if (dragged) { dragged.classList.remove('is-dragging'); }
+                dragged = null;
+                board.querySelectorAll('.is-target').forEach(function (c) { c.classList.remove('is-target'); });
+            });
+            board.addEventListener('dragover', function (e) {
+                var col = e.target.closest('.jb-col');
+                if (!dragged || !col || col.dataset.accepts !== '1' || col.dataset.col === dragged.dataset.status) { return; }
+                e.preventDefault();
+                board.querySelectorAll('.is-target').forEach(function (c) { if (c !== col) { c.classList.remove('is-target'); } });
+                col.classList.add('is-target');
+            });
+            board.addEventListener('drop', function (e) {
+                var col = e.target.closest('.jb-col');
+                if (!dragged || !col || col.dataset.accepts !== '1' || col.dataset.col === dragged.dataset.status) { return; }
+                e.preventDefault();
+                move.elements.id.value = dragged.dataset.id;
+                move.elements.status.value = col.dataset.col;
+                move.submit();
+            });
+
+            // The column chips on a phone slide the board to that column.
+            document.querySelectorAll('[data-jump]').forEach(function (a) {
+                a.addEventListener('click', function (e) {
+                    var col = document.querySelector(a.getAttribute('href'));
+                    if (!col) { return; }
+                    e.preventDefault();
+                    board.scrollTo({ left: col.offsetLeft - board.offsetLeft - 14, behavior: 'smooth' });
+                });
+            });
+        })();
+    </script>
+}

@@ -209,7 +209,7 @@
 
 <div class="zx-card">
     <div class="table-responsive">
-    <table class="table zx-table inv-table mb-0" id="stockTable"
+    <table class="table zx-table zx-cards inv-table mb-0" id="stockTable"
            data-ledger="@(ledgerReady ? "1" : "0")" data-costs="@(costs ? "1" : "0")"
            data-reasons="@System.Text.Json.JsonSerializer.Serialize(reasons)">
         <thead>

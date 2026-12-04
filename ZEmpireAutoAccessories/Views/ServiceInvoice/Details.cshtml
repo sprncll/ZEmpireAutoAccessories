@@ -53,10 +53,6 @@
     @@media (max-width: 575.98px) { .pay-form { gap:14px; } .pay-field { min-width:0; flex:1 1 100%; } }
     dt { color:#7b8290; font-weight:600; font-size:12.5px; text-transform:uppercase; letter-spacing:.3px; }
     dd { margin-bottom:14px; font-size:15px; color:#0b0b0c; }
-    .badge-paid { background:rgba(34,197,94,.15); color:#15803d; font-weight:600; }
-    .badge-pending { background:rgba(148,163,184,.2); color:#64748b; font-weight:600; }
-    .badge-cancelled { background:rgba(239,68,68,.15); color:#b91c1c; font-weight:600; }
-    .badge-refunded { background:rgba(245,158,11,.15); color:#b45309; font-weight:600; }
     .totals-row td { font-weight:600; }
     .status-actions form { display:inline; margin-right:8px; }
     .zx-page-head .btn-outline-secondary { display:inline-flex; align-items:center; gap:7px; }
@@ -118,7 +114,7 @@
         <dd class="col-sm-9">@Model.InvoiceDate.ToString("MMM d, yyyy")</dd>
 
         <dt class="col-sm-3">Status</dt>
-        <dd class="col-sm-9"><span class="badge badge-@Model.Status.ToLower()">@Model.Status</span></dd>
+        <dd class="col-sm-9"><span class="badge @StatusBadge.Invoice(Model.Status, Model.AmountPaid, Model.TotalAmount).Css">@StatusBadge.Invoice(Model.Status, Model.AmountPaid, Model.TotalAmount).Text</span></dd>
 
         <dt class="col-sm-3">Sub Total</dt>
         <dd class="col-sm-9">@Money.Peso(Model.SubTotal)</dd>

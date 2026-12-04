@@ -24,6 +24,8 @@ builder.Services.AddControllersWithViews(options =>
     // Deleting is Admin's alone, everywhere, without each controller
     // having to remember to say so.
     options.Conventions.Add(new AdminOnlyDeleteConvention());
+    // The "Saved" pop-up after every form that worked.
+    options.Filters.Add<ZEmpireAutoAccessories.Services.SavedToast>();
 });
 
 // Add Entity Framework Core + SQL Server

@@ -97,18 +97,43 @@ namespace ZEmpireAutoAccessories.Controllers
                     PhTime.Today.ToString("MMM d")));
             });
 
-            if (modules.Contains("Job Orders"))
-            await Tile("Pending Job Orders", async () =>
+            // Money still owed on service invoices: unpaid ones and the rest
+            // of a part-paid one. The peso figure is Admin's; everyone with
+            // the module sees how many.
+            if (seesInvoices)
+            await Tile("Unpaid Balances", async () =>
             {
-                var pending = await _context.JobOrders.CountAsync(j => j.Status == "Pending");
-
-                // Nothing waiting is good news and should look like it, so the
-                // tone follows the number rather than the kind of number.
+                var owed = await _context.ServiceInvoices
+                    .Where(i => i.Status == "Pending")
+                    .Select(i => new { Left = i.TotalAmount - i.AmountPaid })
+                    .ToListAsync();
+                var count = owed.Count(o => o.Left > 0);
+                var amount = owed.Where(o => o.Left > 0).Sum(o => o.Left);
+                var note = count == 0 ? "All paid up" : $"{count} invoice{(count == 1 ? "" : "s")} to collect";
                 stats.Add(new DashboardStat(
-                    "Pending Job Orders", pending.ToString(),
-                    Url.Action("Index", "JobOrder", new { status = "Pending" })!, "jobs",
-                    pending > 0 ? StatTone.Waiting : StatTone.Plain,
-                    pending == 0 ? "Nothing waiting" : "Not started yet"));
+                    "Unpaid Balances",
+                    User.IsInRole("Admin") ? "₱" + amount.ToString("N2") : count.ToString(),
+                    Url.Action("Index", "ServiceInvoice", new { status = "Pending" })!, "owed",
+                    count > 0 ? StatTone.Waiting : StatTone.Plain, note));
+            });
+
+            // Every car the shop has taken in and not finished: waiting to
+            // start, or being worked on. Opens the job order board.
+            if (modules.Contains("Job Orders"))
+            await Tile("Cars in the Shop", async () =>
+            {
+                var open = await _context.JobOrders
+                    .Where(j => j.Status == "Pending" || j.Status == "In Progress")
+                    .GroupBy(j => j.Status)
+                    .Select(g => new { g.Key, Count = g.Count() })
+                    .ToListAsync();
+                var waiting = open.FirstOrDefault(o => o.Key == "Pending")?.Count ?? 0;
+                var working = open.FirstOrDefault(o => o.Key == "In Progress")?.Count ?? 0;
+                stats.Add(new DashboardStat(
+                    "Cars in the Shop", (waiting + working).ToString(),
+                    Url.Action("Board", "JobOrder")!, "car",
+                    waiting > 0 ? StatTone.Waiting : StatTone.Plain,
+                    waiting + working == 0 ? "None right now" : $"{waiting} waiting · {working} being worked on"));
             });
 
             if (modules.Contains("Inventory"))

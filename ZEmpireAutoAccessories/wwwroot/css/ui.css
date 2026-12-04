@@ -1,0 +1,319 @@
+/* The app on a phone, and the touches that go on every screen:
+   lists as cards, the bottom bar, one meaning per status colour, the
+   "Saved" pop-up, pull to refresh, and dark mode. Loaded after site.css
+   and before any screen's own <style>. See wwwroot/js/ui.js. */
+
+/* ---- status colours: one meaning everywhere ----------------------------
+   green  done, paid, good       amber  waiting on someone
+   blue   being worked on        red    unpaid, cancelled, a problem
+   grey   ended, switched off
+   A screen's status reads `badge badge-<status>`; the colour comes from
+   here only, so Pending is the same amber on every list. */
+.badge { font-weight: 600; }
+.badge-paid, .badge-completed, .badge-active, .badge-converted, .badge-normal,
+.badge-posted, .badge-released, .badge-good, .badge-instock {
+  background: rgba(22, 163, 74, .14) !important; color: #15803d !important;
+}
+.badge-pending, .badge-draft, .badge-partial, .badge-low, .badge-claimed,
+.badge-waiting, .badge-sent, .badge-nopricing {
+  background: rgba(245, 158, 11, .17) !important; color: #b45309 !important;
+}
+.badge-inprogress, .badge-open {
+  background: rgba(37, 99, 235, .13) !important; color: #1d4ed8 !important;
+}
+.badge-cancelled, .badge-voided, .badge-unpaid, .badge-critical, .badge-out,
+.badge-overdue, .badge-rejected {
+  background: rgba(220, 38, 38, .13) !important; color: #b91c1c !important;
+}
+.badge-inactive, .badge-expired, .badge-refunded, .badge-closed {
+  background: rgba(100, 116, 139, .16) !important; color: #475569 !important;
+}
+
+/* ---- the bottom bar (phones and tablets) -------------------------------- */
+.zx-bnav { display: none; }
+
+@media (max-width: 991.98px) {
+  .zx-bnav {
+    display: flex;
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    z-index: 1030;
+    background: #0b0b0c;
+    border-top: 1px solid #1d1d23;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    justify-content: space-around;
+  }
+  .zx-bnav a, .zx-bnav button {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 6px 2px 4px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: #9aa1ad;
+    font-size: 11px;
+    font-weight: 600;
+    text-decoration: none;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  .zx-bnav span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .zx-bnav .is-on { color: #fff; }
+  .zx-bnav .is-on svg { color: var(--zx-red); }
+  .zx-bnav a:active, .zx-bnav button:active { background: #1d1d23; }
+
+  /* Room under the page for the bar. */
+  .zx-app .zx-shell { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
+}
+
+/* ---- lists as cards on a phone ------------------------------------------
+   A table marked .zx-cards keeps its markup; under 768px each row is laid
+   out as a card - its first cell the title, each other cell a line with
+   its column name (data-label, set by ui.js), and the row's first action
+   a wide "Open" button. */
+@media (max-width: 767.98px) {
+  .zx-card:has(> .table-responsive > .zx-cards),
+  .zx-card:has(> .zx-cards) {
+    background: transparent;
+    border: 0;
+    overflow: visible;
+    padding: 0 !important;
+  }
+  .table-responsive:has(> .zx-cards) { overflow: visible; }
+
+  table.zx-cards, table.zx-cards tbody, table.zx-cards tr, table.zx-cards td { display: block; width: 100%; }
+  table.zx-cards thead { display: none; }
+  table.zx-cards tbody tr {
+    background: #fff;
+    border: 1px solid #e8ebf0;
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  }
+  table.zx-cards tbody tr[hidden] { display: none; }
+  table.zx-cards tbody tr.zx-card-link { cursor: pointer; }
+  table.zx-cards tbody tr:hover td { background: transparent; }
+  table.zx-cards tbody td {
+    border: 0 !important;
+    padding: 3px 0 !important;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 14px;
+    text-align: right !important;
+    font-size: 14.5px;
+    min-height: 0;
+  }
+  table.zx-cards tbody td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    color: #7b8290;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: left;
+  }
+  table.zx-cards tbody td[data-label=""]::before { content: none; }
+  table.zx-cards tbody td > * { min-width: 0; }
+
+  /* The first cell is what the card is about. */
+  table.zx-cards tbody td:first-child {
+    display: block;
+    text-align: left !important;
+    font-size: 16px;
+    font-weight: 700;
+    padding-bottom: 6px !important;
+    margin-bottom: 4px;
+    border-bottom: 1px solid #f1f3f7 !important;
+  }
+  table.zx-cards tbody td:first-child::before { content: none; }
+  table.zx-cards tbody td:first-child * { font-weight: 500; }
+  table.zx-cards tbody td:first-child > a:first-child,
+  table.zx-cards tbody td:first-child > strong { font-weight: 700; }
+
+  /* Empty cells say nothing, so they take no line. */
+  table.zx-cards tbody td.zx-empty { display: none; }
+
+  /* The actions: a big Open, then the rest as finger-sized squares. */
+  table.zx-cards tbody td.zx-actions {
+    display: flex;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 10px !important;
+    margin-top: 6px;
+    border-top: 1px solid #f1f3f7 !important;
+  }
+  table.zx-cards tbody td.zx-actions::before { content: none; }
+  table.zx-cards td.zx-actions > *, table.zx-cards td.zx-actions form { margin: 0 !important; }
+  table.zx-cards td.zx-actions .icon-btn { width: 44px; height: 44px; border-radius: 12px; }
+  table.zx-cards td.zx-actions .zx-open {
+    order: -1;
+    flex: 1 1 auto;
+    width: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: #0b0b0c;
+    color: #fff;
+    border-color: #0b0b0c;
+    font-weight: 700;
+    font-size: 15px;
+  }
+  table.zx-cards td.zx-actions .zx-open::after { content: "Open"; }
+  table.zx-cards td.zx-actions .btn { min-height: 44px; display: inline-flex; align-items: center; }
+
+  /* "No job orders yet" and the like: just the sentence. */
+  table.zx-cards tbody tr.zx-note-row { background: transparent; border: 0; box-shadow: none; }
+  table.zx-cards tbody tr.zx-note-row td { display: block; text-align: center !important; }
+  table.zx-cards tbody tr.zx-note-row td::before { content: none; }
+
+  /* A total row at the foot of a list reads as a card too. */
+  table.zx-cards tfoot { display: block; }
+  table.zx-cards tfoot tr { display: flex; flex-wrap: wrap; justify-content: space-between; padding: 8px 14px; }
+  table.zx-cards tfoot td, table.zx-cards tfoot th { display: inline; border: 0; padding: 2px 0; }
+}
+
+/* ---- bigger fields and buttons for fingers ------------------------------ */
+@media (max-width: 767.98px) {
+  .form-control, .form-select, .ss-input {
+    min-height: 46px;
+    font-size: 16px;   /* 16px or more stops iPhones zooming in on focus */
+  }
+  textarea.form-control { min-height: 0; }
+  .form-control-sm, .form-select-sm, .input-group-sm > .form-control { min-height: 40px; font-size: 16px; }
+  .btn { min-height: 44px; }
+  .btn-sm { min-height: 38px; }
+  .zx-form .form-actions { display: flex; flex-direction: column-reverse; gap: 10px; }
+  .zx-form .form-actions .btn { width: 100%; justify-content: center; }
+  .form-label { font-weight: 600; }
+}
+
+/* ---- "Saved" pop-ups ------------------------------------------------------ */
+.zx-toasts {
+  position: fixed;
+  z-index: 1090;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(92vw, 420px);
+  pointer-events: none;
+}
+@media (max-width: 991.98px) {
+  .zx-toasts { bottom: calc(80px + env(safe-area-inset-bottom)); }
+}
+.zx-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px 12px 16px;
+  border-radius: 14px;
+  background: #16181d;
+  color: #fff;
+  font-weight: 600;
+  font-size: 14.5px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
+  animation: zx-toast-in .22s ease;
+}
+.zx-toast .zx-toast-ic { flex: 0 0 auto; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #16a34a; }
+.zx-toast.is-danger .zx-toast-ic { background: #dc2626; }
+.zx-toast.is-warn .zx-toast-ic { background: #d97706; }
+.zx-toast .zx-toast-msg { flex: 1 1 auto; }
+.zx-toast button {
+  border: 0;
+  background: none;
+  color: #fca5a5;
+  font-weight: 800;
+  letter-spacing: .3px;
+  text-transform: uppercase;
+  font-size: 13px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.zx-toast button:hover { background: rgba(255, 255, 255, .08); }
+.zx-toast .zx-toast-bar { position: absolute; left: 14px; right: 14px; bottom: 5px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.18); overflow: hidden; }
+.zx-toast { position: relative; }
+.zx-toast .zx-toast-bar i { display: block; height: 100%; background: #fca5a5; transform-origin: left; animation: zx-toast-bar linear forwards; }
+.zx-toast.is-leaving { opacity: 0; transform: translateY(8px); transition: all .2s ease; }
+@keyframes zx-toast-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes zx-toast-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* ---- pull to refresh ------------------------------------------------------ */
+.zx-ptr {
+  position: fixed;
+  z-index: 1060;
+  top: 0;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  margin-left: -20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .18);
+  display: grid;
+  place-items: center;
+  color: var(--zx-red);
+  transform: translateY(-60px);
+  pointer-events: none;
+}
+.zx-ptr.is-ready svg { color: #16a34a; }
+.zx-ptr.is-loading svg { animation: zx-spin .8s linear infinite; }
+@keyframes zx-spin { to { transform: rotate(360deg); } }
+
+/* ---- top-bar theme button ---------------------------------------------------- */
+.zx-theme-btn { margin-left: auto; margin-right: 8px; }
+.zx-theme-btn + .dropdown { margin-left: 0 !important; }
+.zx-theme-btn .moon { display: inline; }
+.zx-theme-btn .sun { display: none; }
+.zx-dark .zx-theme-btn .moon { display: none; }
+.zx-dark .zx-theme-btn .sun { display: inline; }
+
+/* ---- dark mode ----------------------------------------------------------------
+   Every screen has its own light colours written into it, so rather than
+   restate hundreds of them, the page is turned negative and its hues turned
+   back round - white cards go near-black, black text goes light, red stays
+   red. Whatever must keep its real colours (photos, the 3D car, the logo,
+   the already-dark menu) is turned back again, which undoes it exactly. */
+html.zx-dark {
+  background: #f4f5f7;
+  filter: invert(1) hue-rotate(180deg);
+  color-scheme: light;   /* the browser's own controls are inverted with the rest */
+}
+html.zx-dark body { background: #f4f5f7; }
+html.zx-dark img,
+html.zx-dark video,
+html.zx-dark canvas,
+html.zx-dark picture,
+html.zx-dark iframe,
+html.zx-dark .zx-side,
+html.zx-dark .zx-bnav,
+html.zx-dark .zx-toast,
+html.zx-dark .zx-avatar,
+html.zx-dark .btn-zx,
+html.zx-dark .quick-btn.primary,
+html.zx-dark .zx-keep {
+  filter: invert(1) hue-rotate(180deg);
+}
+/* Inside something already turned back, do not turn back twice. */
+html.zx-dark .zx-side img,
+html.zx-dark .zx-bnav img,
+html.zx-dark .btn-zx img { filter: none; }
+/* The soft greys a light page uses for depth read as glare once inverted. */
+html.zx-dark .zx-card,
+html.zx-dark .zx-table tbody tr { box-shadow: none !important; }
+
+@media print {
+  html.zx-dark { filter: none; }
+  .zx-bnav, .zx-toasts, .zx-ptr, .zx-theme-btn { display: none !important; }
+}

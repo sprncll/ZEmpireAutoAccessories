@@ -7,11 +7,6 @@
 }
 
 <style>
-    .badge-pending { background:rgba(148,163,184,.2); color:#64748b; font-weight:600; }
-    .badge-inprogress { background:rgba(59,130,246,.15); color:#1d4ed8; font-weight:600; }
-    .badge-completed { background:rgba(34,197,94,.15); color:#15803d; font-weight:600; }
-    .badge-cancelled { background:rgba(239,68,68,.15); color:#b91c1c; font-weight:600; }
-    .badge-posted { background:rgba(124,58,237,.15); color:#6d28d9; font-weight:600; }
 
     .status-filters { display:flex; gap:8px; margin-bottom:20px; flex-wrap:wrap; }
     .status-pill { padding:7px 16px; border-radius:999px; font-size:13.5px; font-weight:600; text-decoration:none;
@@ -23,6 +18,10 @@
     .status-pill.status-inprogress.active { background:#2563eb; }
     .status-pill.status-completed.active { background:#16a34a; }
     .status-pill.status-cancelled.active { background:#dc2626; }
+    .jb-head-actions { display:flex; gap:8px; flex-wrap:wrap; }
+    .jb-view { display:inline-flex; padding:4px; border-radius:12px; background:#eceef2; }
+    .jb-view a { padding:7px 16px; border-radius:9px; font-weight:600; font-size:13.5px; color:#5d6472; text-decoration:none; }
+    .jb-view a.is-on { background:#fff; color:#0b0b0c; box-shadow:0 1px 3px rgba(15,23,42,.12); }
     .search-actions { display:flex; gap:8px; margin-top:8px; margin-bottom:18px; }
     .quote-source { display:block; font-size:11.5px; color:#7b8290; text-decoration:none; margin-top:2px; }
     .quote-source:hover { color:var(--zx-red); text-decoration:underline; }
@@ -30,7 +29,13 @@
 
 <div class="zx-page-head">
     <h1>Job Orders</h1>
-    <a class="btn btn-zx" asp-action="Create">+ New Job Order</a>
+    <div class="jb-head-actions">
+        <div class="jb-view" role="tablist">
+            <a asp-action="Index" class="is-on" aria-current="page">List</a>
+            <a asp-action="Board">Board</a>
+        </div>
+        <a class="btn btn-zx" asp-action="Create">+ New Job Order</a>
+    </div>
 </div>
 
 <form asp-action="Index" method="get">
@@ -58,7 +63,7 @@
 
 <div class="zx-card">
     <div class="table-responsive">
-    <table class="table zx-table mb-0">
+    <table class="table zx-table zx-cards mb-0">
         <thead>
             <tr>
                 <th>Number</th>

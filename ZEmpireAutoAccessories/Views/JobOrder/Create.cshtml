@@ -5,6 +5,11 @@
 }
 
 
+<style>
+    .jo-quick { border: 1px solid #e3e6ec; border-radius: 12px; padding: 12px; margin-top: 8px; background: #fbfcfd; }
+    .jo-quick .form-label { font-size: 13px; }
+</style>
+
 <div class="zx-page-head">
     <h1>New Job Order</h1>
 </div>
@@ -16,18 +21,82 @@
 
         <div class="row">
             <div class="col-md-6 mb-3">
-                <label asp-for="CustomerID" class="form-label"></label>
+                <div class="d-flex justify-content-between align-items-baseline">
+                    <label asp-for="CustomerID" class="form-label mb-1"></label>
+                    @* A walk-in is added here, not in Customers: leaving this
+                       form would lose what has been typed into it. *@
+                    <button type="button" id="newCustomerToggle"
+                            data-endpoint="@Url.Action("QuickCustomer")"
+                            data-customer-select="CustomerID"
+                            class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold">+ New customer</button>
+                </div>
                 <select asp-for="CustomerID" class="form-select" asp-items="ViewBag.CustomerID" required>
                     <option value="">-- Select Customer --</option>
                 </select>
                 <span asp-validation-for="CustomerID" class="text-danger"></span>
+
+                <div id="newCustomerPanel" class="jo-quick" style="display:none;">
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label for="newCustomerLast" class="form-label mb-1">Last name</label>
+                            <input type="text" id="newCustomerLast" class="form-control form-control-sm" maxlength="80" placeholder="Dela Cruz" autocomplete="family-name" />
+                        </div>
+                        <div class="col-6">
+                            <label for="newCustomerFirst" class="form-label mb-1">First name</label>
+                            <input type="text" id="newCustomerFirst" class="form-control form-control-sm" maxlength="60" placeholder="Juan" autocomplete="given-name" />
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label for="newCustomerNumber" class="form-label mb-1">Contact number</label>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text">+63</span>
+                            <input type="text" id="newCustomerNumber" class="form-control" inputmode="numeric" placeholder="9121231231" />
+                        </div>
+                    </div>
+                    <div id="newCustomerError" class="text-danger mb-2 small" style="display:none;"></div>
+                    <div class="d-flex gap-2">
+                        <button type="button" id="newCustomerSave" class="btn btn-sm btn-zx">Add customer</button>
+                        <button type="button" id="newCustomerCancel" class="btn btn-sm btn-outline-secondary">Cancel</button>
+                    </div>
+                </div>
             </div>
             <div class="col-md-6 mb-3">
-                <label asp-for="VehicleID" class="form-label"></label>
+                <div class="d-flex justify-content-between align-items-baseline">
+                    <label asp-for="VehicleID" class="form-label mb-1"></label>
+                    <button type="button" id="newVehicleToggle" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold">+ New vehicle</button>
+                </div>
                 <select asp-for="VehicleID" class="form-select" asp-items="ViewBag.VehicleID" required>
                     <option value="">-- Select Vehicle --</option>
                 </select>
                 <span asp-validation-for="VehicleID" class="text-danger"></span>
+
+                <div id="newVehiclePanel" class="jo-quick" style="display:none;">
+                    <div class="mb-2">
+                        <label for="newVehiclePlate" class="form-label mb-1">Plate number</label>
+                        <input type="text" id="newVehiclePlate" class="form-control form-control-sm" maxlength="8" placeholder="ABC 1234" autocapitalize="characters" />
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label for="newVehicleBrand" class="form-label mb-1">Brand</label>
+                            <input type="text" id="newVehicleBrand" class="form-control form-control-sm" maxlength="60" placeholder="Toyota" />
+                        </div>
+                        <div class="col-6">
+                            <label for="newVehicleModel" class="form-label mb-1">Model</label>
+                            <input type="text" id="newVehicleModel" class="form-control form-control-sm" maxlength="60" placeholder="Vios" />
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label for="newVehicleClass" class="form-label mb-1">Kind of vehicle</label>
+                        <select id="newVehicleClass" class="form-select form-select-sm" asp-items="ViewBag.Classifications">
+                            <option value="">-- Select --</option>
+                        </select>
+                    </div>
+                    <div id="newVehicleError" class="text-danger mb-2 small" style="display:none;"></div>
+                    <div class="d-flex gap-2">
+                        <button type="button" id="newVehicleSave" class="btn btn-sm btn-zx">Add vehicle</button>
+                        <button type="button" id="newVehicleCancel" class="btn btn-sm btn-outline-secondary">Cancel</button>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -96,6 +165,58 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/quick-customer.js" asp-append-version="true"></script>
+    <script>
+        // + New vehicle: added for whichever customer is picked, then picked.
+        (function () {
+            var toggle = document.getElementById('newVehicleToggle');
+            var panel = document.getElementById('newVehiclePanel');
+            var customer = document.getElementById('CustomerID');
+            var vehicle = document.getElementById('VehicleID');
+            var error = document.getElementById('newVehicleError');
+            var plate = document.getElementById('newVehiclePlate');
+            var brand = document.getElementById('newVehicleBrand');
+            var model = document.getElementById('newVehicleModel');
+            var kind = document.getElementById('newVehicleClass');
+            var save = document.getElementById('newVehicleSave');
+            function show(m) { error.textContent = m || ''; error.style.display = m ? '' : 'none'; }
+            function open(yes) {
+                if (yes && !customer.value) { show(''); toggle.blur(); window.zxToast && window.zxToast('Pick or add the customer first.', { warn: true }); return; }
+                panel.style.display = yes ? '' : 'none'; show(''); if (yes) { plate.focus(); }
+            }
+            toggle.addEventListener('click', function () { open(panel.style.display === 'none'); });
+            document.getElementById('newVehicleCancel').addEventListener('click', function () { open(false); });
+            panel.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save.click(); } });
+            save.addEventListener('click', function () {
+                show('');
+                save.disabled = true;
+                var token = toggle.closest('form').querySelector('input[name="__RequestVerificationToken"]');
+                var body = new URLSearchParams();
+                body.set('customerId', customer.value);
+                body.set('plateNumber', plate.value);
+                body.set('brand', brand.value);
+                body.set('model', model.value);
+                body.set('vehicleClassificationId', kind.value || '0');
+                if (token) { body.set('__RequestVerificationToken', token.value); }
+                fetch('@Url.Action("QuickVehicle")', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString(), credentials: 'same-origin' })
+                    .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); })
+                    .then(function (result) {
+                        if (result.error) { show(result.error); return; }
+                        var o = document.createElement('option');
+                        o.value = result.id; o.textContent = result.text;
+                        vehicle.appendChild(o);
+                        vehicle.disabled = false;
+                        vehicle.value = String(result.id);
+                        vehicle.dispatchEvent(new Event('change', { bubbles: true }));
+                        open(false);
+                        plate.value = brand.value = model.value = '';
+                        window.zxToast && window.zxToast('Vehicle added');
+                    })
+                    .catch(function () { show('The vehicle could not be added. Check the connection and try again.'); })
+                    .then(function () { save.disabled = false; });
+            });
+        })();
+    </script>
     <script>
         (function () {
             var $customer = $('#CustomerID');

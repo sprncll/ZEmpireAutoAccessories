@@ -113,7 +113,7 @@
 <div class="status-filters">
     <a asp-action="Index" asp-route-q="@search" class="status-pill all @(status == null ? "active" : "")">All</a>
     <a asp-action="Index" asp-route-status="Paid" asp-route-q="@search" class="status-pill status-paid @(status == "Paid" ? "active" : "")">Paid</a>
-    <a asp-action="Index" asp-route-status="Pending" asp-route-q="@search" class="status-pill status-pending @(status == "Pending" ? "active" : "")">Pending</a>
+    <a asp-action="Index" asp-route-status="Pending" asp-route-q="@search" class="status-pill status-pending @(status == "Pending" ? "active" : "")">Unpaid</a>
     <a asp-action="Index" asp-route-status="Cancelled" asp-route-q="@search" class="status-pill status-cancelled @(status == "Cancelled" ? "active" : "")">Cancelled</a>
     <a asp-action="Index" asp-route-status="Refunded" asp-route-q="@search" class="status-pill status-refunded @(status == "Refunded" ? "active" : "")">Refunded</a>
 </div>
@@ -135,7 +135,7 @@
 
 <div class="zx-card">
     <div class="table-responsive">
-    <table class="table zx-table mb-0">
+    <table class="table zx-table zx-cards mb-0">
         <thead>
             <tr>
                 <th>Invoice #</th>
@@ -165,7 +165,8 @@
                     <td>@item.InvoiceDate.ToString("MMM d, yyyy")</td>
                     <td>@Money.Peso(item.TotalAmount)</td>
                     <td>
-                        <span class="badge badge-@item.Status.ToLower()">@item.Status</span>
+                        @{ var badge = StatusBadge.Invoice(item.Status, item.AmountPaid, item.TotalAmount); }
+                        <span class="badge @badge.Css">@badge.Text</span>
                         @* A part-paid invoice is Pending like any other, and
                            looked like one that had never been touched. The
                            deposit is why somebody is looking at this list. *@

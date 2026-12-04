@@ -293,7 +293,7 @@ namespace ZEmpireAutoAccessories.Controllers
         // needs that, but assuming a position is exactly what corrupted
         // "2956 XB" into "295 6XB" when the rule last changed, and a rule can
         // change again. Anything that does not match is left exactly as typed.
-        private static void NormalizePlateNumber(Vehicle vehicle)
+        internal static void NormalizePlateNumber(Vehicle vehicle)
         {
             if (string.IsNullOrWhiteSpace(vehicle.PlateNumber))
                 return;
