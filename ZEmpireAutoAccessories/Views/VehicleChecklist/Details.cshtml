@@ -29,12 +29,6 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" /><path d="M14 2v6h6" /></svg>
             Customer's copy
         </a>
-        @* Back to wherever this was opened from - a job order, usually -
-           rather than always to the checklist list. *@
-        @{
-            var backUrl = ViewData["BackUrl"] as string ?? Url.Action("Index");
-            var cameFromElsewhere = !string.IsNullOrWhiteSpace(ViewData["ReturnUrl"] as string);
-        }
     </div>
 </div>
 <p class="zx-page-sub">
