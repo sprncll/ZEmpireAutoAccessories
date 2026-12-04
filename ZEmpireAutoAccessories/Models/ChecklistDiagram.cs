@@ -19,24 +19,20 @@ namespace ZEmpireAutoAccessories.Models
     /// drawing has no shape for - the inside of the car, anything added to
     /// the catalogue later - is listed beside it instead (see Extras).
     ///
-    /// Coordinates are in a 1000 x 880 box: the right side on top, the car
+    /// Coordinates are in a box 1000 wide and as tall as the style needs: the right side on top, the car
     /// seen from above in the middle, the left side below - the front of the
     /// car to the left in all three, so they line up.
     /// </summary>
     public static class ChecklistDiagram
     {
         /// <summary>
-        /// A shape on the drawing. Points are x,y pairs in the 1000 x 880 box.
+        /// A shape on the drawing. Points are x,y pairs in the drawing's box.
         /// Fallback is the both-sides panel the shape belongs to - "2FWS" for
         /// either front window - used when the catalogue has no panel for
         /// the side itself yet, or for a checklist recorded before it did.
         /// </summary>
         public sealed record Shape(string Key, string View, double[] Points, string? Label = null,
                                    double LabelX = 0, double LabelY = 0, string? Fallback = null, string? Side = null);
-
-        // The right side is drawn at the top, the left side below the top
-        // view: the same side outline, moved down by this much.
-        private const double LeftSideOffset = 584;
 
         private static double[] Shift(double[] p, double dy) =>
             p.Select((v, i) => i % 2 == 1 ? v + dy : v).ToArray();
@@ -50,7 +46,7 @@ namespace ZEmpireAutoAccessories.Models
             return ShapeCache.GetOrAdd(d.Style.Key, _ =>
             {
                 var shapes = new List<Shape>();
-                foreach (var (side, dy, view) in new[] { ("Right", 0d, "right"), ("Left", LeftSideOffset, "left") })
+                foreach (var (side, dy, view) in new[] { ("Right", 0d, "right"), ("Left", d.LeftOffset, "left") })
                 {
                     foreach (var (key, points) in d.SideShared)
                         shapes.Add(new Shape(key, view, Shift(points, dy)));
@@ -89,29 +85,42 @@ namespace ZEmpireAutoAccessories.Models
         {
             var d = CarDrawing.For(style);
             var st = d.Style;
+            double R(double v) => Math.Round(v, 1);
             return JsonSerializer.Serialize(new
             {
                 style = st.Key,
+                rearKind = st.Rear.ToString().ToLowerInvariant(),
+                // the drawing's layout: the 3D car's paint is this drawing
+                height = R(d.Height),
+                ground = R(d.Ground),
+                topCenter = R(d.TopCenter),
+                leftOffset = R(d.LeftOffset),
+                front = R(d.FrontX),
+                rear = R(d.RearX),
+                halfWidth = R(st.Width / 2 * d.Scale),
+                cabinHalf = R(st.Width / 2 * d.Scale * st.CabinRatio),
+                round = st.Round,
+                wheels = d.Wheels.Select(w => new { x = R(w.X), y = R(w.Y), r = R(w.R), arch = R(st.ArchRadius * d.Scale) }),
+                // heights, as drawing y on the right side
+                sill = R(d.Y(st.Sill)),
+                belt = R(d.Y(st.Belt)),
+                deck = R(d.Y(st.Deck)),
+                roof = R(d.Y(st.Height)),
+                hoodFront = R(d.Y(st.HoodFront)),
+                bumperTop = R(d.Y(st.BumperTop)),
+                rearBumperTop = R(d.Y(st.RearBumperTop)),
+                headlight = new[] { R(d.Y(st.HoodFront - 70)), R(d.Y(st.BumperTop + 50)) },
+                tailLight = st.Rear switch
+                {
+                    CarRear.Notch => new[] { R(d.Y(st.Deck - 30)), R(d.Y(st.Deck - 200)) },
+                    CarRear.Bed => new[] { R(d.Y(st.Deck - 60)), R(d.Y(st.Deck - 420)) },
+                    _ => new[] { R(d.Y(st.Belt + 120)), R(d.Y(st.Belt - 260)) },
+                },
+                mirror = new[] { R(d.X(st.Cowl + 200)), R(d.Y(st.Belt + 100)) },
                 body = d.SideBody,
                 cabin = d.SideCabin,
-                cabinHalf = st.CabinHalf,
-                front = st.Front,
-                rear = st.Back,
-                wheels = new[] { st.WheelFront, st.WheelBack },
-                roofY = st.Roof,
-                hood = d.Hood,
-                trunk = new { a = d.Trunk.A, b = d.Trunk.B, @out = d.Trunk.Out },
-                headlightY = d.HeadlightY,
-                tailLightY = d.TailLightY,
-                bumperY = new[] { st.HoodFront + 49, 245 },
-                mirror = d.Mirror,
-                panels = d.SideTemplate
-                    .Where(t => !t.Key.StartsWith("Mirror") && !t.Key.StartsWith("Headlight") && !t.Key.StartsWith("Tail Light"))
-                    .SelectMany(t => new[] { "Left", "Right" }.Select(side => new
-                    {
-                        key = string.Format(t.Key, side), fallback = t.Fallback, side = side.ToLowerInvariant(), points = t.Points
-                    })),
-                sunroof = d.TopShapes.First(x => x.Key == "Sunroof").Points,
+                topBody = d.TopBody,
+                shapes = ShapesFor(st).Select(x => new { key = x.Key, view = x.View, fallback = x.Fallback, points = x.Points }),
             });
         }
 
@@ -179,30 +188,29 @@ namespace ZEmpireAutoAccessories.Models
             var st = d.Style;
 
             var sb = new StringBuilder();
-            sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1000 880\" class=\"car-diagram\" role=\"img\" aria-label=\"Car diagram\">");
+            string N(double v) => Math.Round(v, 1).ToString(CultureInfo.InvariantCulture);
+            sb.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1000 {N(d.Height)}\" class=\"car-diagram\" role=\"img\" aria-label=\"Car diagram\">");
 
             // view captions
+            var halfW = st.Width / 2 * d.Scale;
             Text(sb, 30, 32, "RIGHT SIDE", 15, "#7b8290", "start", bold: true);
-            Text(sb, 30, 326, "TOP", 15, "#7b8290", "start", bold: true);
-            Text(sb, 30, 32 + LeftSideOffset, "LEFT SIDE", 15, "#7b8290", "start", bold: true);
-            Text(sb, st.Front, 312, "FRONT", 12, "#9aa2ae", "start");
-            Text(sb, st.Back, 312, "REAR", 12, "#9aa2ae", "end");
-            Text(sb, 500, 330, "right side", 11, "#9aa2ae", "middle");
-            Text(sb, 500, 545, "left side", 11, "#9aa2ae", "middle");
+            Text(sb, 30, d.SideBand + 26, "TOP", 15, "#7b8290", "start", bold: true);
+            Text(sb, 30, 32 + d.LeftOffset, "LEFT SIDE", 15, "#7b8290", "start", bold: true);
+            Text(sb, d.FrontX, d.Ground + 18, "FRONT", 12, "#9aa2ae", "start");
+            Text(sb, d.RearX, d.Ground + 18, "REAR", 12, "#9aa2ae", "end");
+            Text(sb, 500, d.TopCenter - halfW - 34, "right side", 11, "#9aa2ae", "middle");
+            Text(sb, 500, d.TopCenter + halfW + 44, "left side", 11, "#9aa2ae", "middle");
 
-            foreach (var dy in new[] { 0d, LeftSideOffset })
+            foreach (var dy in new[] { 0d, d.LeftOffset })
             {
                 Poly(sb, Shift(d.SideBody, dy), "#f4f5f7", "#5d6472", 2.5);
                 Poly(sb, Shift(d.SideCabin, dy), "#e9ebef", "#5d6472", 2.5);
-                foreach (var wheel in new[] { st.WheelFront, st.WheelBack })
+                foreach (var (wx, wy, r) in d.Wheels)
                 {
-                    var cx = wheel.ToString(CultureInfo.InvariantCulture);
-                    var cy = (250 + dy).ToString(CultureInfo.InvariantCulture);
-                    sb.Append($"<circle cx=\"{cx}\" cy=\"{cy}\" r=\"40\" fill=\"#2b2f36\"/>");
-                    sb.Append($"<circle cx=\"{cx}\" cy=\"{cy}\" r=\"18\" fill=\"#c7ccd4\"/>");
+                    sb.Append($"<circle cx=\"{N(wx)}\" cy=\"{N(wy + dy)}\" r=\"{N(r * 0.96)}\" fill=\"#2b2f36\"/>");
+                    sb.Append($"<circle cx=\"{N(wx)}\" cy=\"{N(wy + dy)}\" r=\"{N(r * 0.55)}\" fill=\"#c7ccd4\"/>");
                 }
-                var gy = (292 + dy).ToString(CultureInfo.InvariantCulture);
-                sb.Append($"<line x1=\"40\" y1=\"{gy}\" x2=\"960\" y2=\"{gy}\" stroke=\"#d6d9df\" stroke-width=\"2\"/>");
+                sb.Append($"<line x1=\"40\" y1=\"{N(d.Ground + dy)}\" x2=\"960\" y2=\"{N(d.Ground + dy)}\" stroke=\"#d6d9df\" stroke-width=\"2\"/>");
             }
 
             Poly(sb, d.TopBody, "#f4f5f7", "#5d6472", 2.5);
@@ -229,8 +237,16 @@ namespace ZEmpireAutoAccessories.Models
             }
 
             // labels last, so a shape never covers one
+            // Labels last, so a shape never covers one - and only as big as the
+            // shape has room for: a small car's window takes a smaller word.
             foreach (var shape in shapes.Where(s => s.Label != null))
-                Text(sb, shape.LabelX, shape.LabelY, shape.Label!, 15, "#3b4250", "middle", bold: true);
+            {
+                var xs = shape.Points.Where((_, i) => i % 2 == 0).ToArray();
+                var room = xs.Max() - xs.Min();
+                var size = Math.Min(15, room * 0.92 / (shape.Label!.Length * 0.58));
+                if (size >= 9.5)
+                    Text(sb, shape.LabelX, shape.LabelY, shape.Label!, (int)Math.Floor(size), "#3b4250", "middle", bold: true);
+            }
 
             sb.Append("</svg>");
             return sb.ToString();

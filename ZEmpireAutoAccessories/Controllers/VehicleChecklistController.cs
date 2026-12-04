@@ -414,6 +414,7 @@ namespace ZEmpireAutoAccessories.Controllers
             {
                 style = body.Key,
                 name = body.Name,
+                like = body.LookingLike,
                 svg = ChecklistDiagram.Svg(rows, interactive: true, body),
                 profile = ChecklistDiagram.ProfileJson(body),
                 keyPanels = ChecklistDiagram.KeyPanels(rows, body),

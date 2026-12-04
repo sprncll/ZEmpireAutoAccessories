@@ -120,7 +120,7 @@
         <button type="button" class="wa-tab" data-view="3d" role="tab">3D view</button>
         <button type="button" class="wa-tab" data-view="list" role="tab">Panel list</button>
     </div>
-    <span class="wa-style" title="Set by the vehicle's classification">Drawn as <strong data-style-name>@bodyStyle.Name</strong></span>
+    <span class="wa-style" title="Set by the vehicle's classification">Drawn as <strong data-style-name>@bodyStyle.Name</strong> <span data-style-like>like @bodyStyle.LookingLike</span></span>
 
     <div class="wa-pane" data-pane="diagram">
         <div class="dg-wrap">@Html.Raw(ChecklistDiagram.Svg(Model, interactive: true, bodyStyle))</div>

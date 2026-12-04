@@ -238,6 +238,8 @@
                 root.querySelector('.dg-wrap').innerHTML = d.svg;
                 var name = root.querySelector('[data-style-name]');
                 if (name) { name.textContent = d.name; }
+                var like = root.querySelector('[data-style-like]');
+                if (like) { like.textContent = 'like ' + d.like; }
 
                 var extras = root.querySelector('.dg-extras');
                 var chips = extras.querySelector('.dg-chips');

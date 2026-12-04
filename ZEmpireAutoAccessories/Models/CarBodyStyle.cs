@@ -17,79 +17,98 @@ namespace ZEmpireAutoAccessories.Models
 
     /// <summary>
     /// The shape the walkaround drawing and the 3D car take for a class of
-    /// vehicle. Every panel outline is worked out from these few measurements
-    /// (see <see cref="CarDrawing"/>), so a style is a handful of numbers, not
-    /// a second drawing to keep in step with the first.
+    /// vehicle, measured off a car of that class common on Philippine roads -
+    /// a Vios for a sedan, a Fortuner for an SUV, a Hiace for a van - so the
+    /// proportions are a real car's. Every panel outline is worked out from
+    /// these figures (see <see cref="CarDrawing"/>).
     ///
-    /// Side-view coordinates, front of the car to the left: the ground is at
-    /// y=292, wheels centred at y=250. Belt is the line under the side
-    /// windows; Roof the roof line; RoofFront and RoofRear where the roof
-    /// meets the windshield and the rear glass; RearGlass the foot of the rear
-    /// glass. BPillar splits the doors; CPillar is where the rear door's glass
-    /// ends. Cowl is the foot of the windshield.
+    /// All in millimetres. x runs back from the front bumper; heights are from
+    /// the ground. Cowl is the foot of the windshield; RoofFront and RoofRear
+    /// where the roof meets the windshield and the rear glass; RearGlassX/Y the
+    /// foot of the rear glass; BPillar splits the doors; CPillar is where the
+    /// rear door's glass ends, RearDoorEnd where the door itself ends - on most
+    /// cars it wraps round the rear wheel arch. Deck is the boot lid (sedan) or bed rail (pickup).
+    /// CabinRatio is the roof's width against the body's; Round how square the
+    /// car is seen from above (higher is boxier).
     /// </summary>
     public sealed record CarBodyStyle(
-        string Key, string Name, CarRear Rear,
-        double Front, double Back, double WheelFront, double WheelBack,
+        string Key, string Name, string LookingLike, CarRear Rear,
+        double Length, double Width, double Height, double Wheelbase, double FrontOverhang, double Tyre,
         double Belt, double HoodFront, double Cowl,
-        double Roof, double RoofFront, double RoofRear,
-        double RearGlassX, double RearGlassY,
-        double BPillar, double CPillar,
-        double Deck = 138, double CabinHalf = 0.74)
+        double RoofFront, double RoofRear, double RearGlassX, double RearGlassY,
+        double BPillar, double CPillar, double RearDoorEnd, double Deck,
+        double CabinRatio = 0.8, double Round = 5)
     {
-        public static readonly CarBodyStyle Sedan = new("sedan", "Sedan", CarRear.Notch,
-            Front: 70, Back: 935, WheelFront: 220, WheelBack: 770,
-            Belt: 146, HoodFront: 158, Cowl: 330,
-            Roof: 72, RoofFront: 432, RoofRear: 688, RearGlassX: 812, RearGlassY: 142,
-            BPillar: 567, CPillar: 700);
+        public double WheelFront => FrontOverhang;
+        public double WheelBack => FrontOverhang + Wheelbase;
+        public double ArchRadius => Tyre / 2 * 1.12;
+        /// <summary>The bottom edge of the body's side, between the wheels.</summary>
+        public double Sill => Tyre / 2 * 0.8;
+        public double BumperTop => HoodFront * 0.66;
+        public double RearBumperTop => (Rear == CarRear.Notch ? Deck : Belt) * 0.56;
 
-        public static readonly CarBodyStyle Hatchback = new("hatchback", "Hatchback", CarRear.Hatch,
-            Front: 100, Back: 905, WheelFront: 240, WheelBack: 755,
-            Belt: 146, HoodFront: 158, Cowl: 330,
-            Roof: 68, RoofFront: 440, RoofRear: 740, RearGlassX: 880, RearGlassY: 144,
-            BPillar: 570, CPillar: 682, CabinHalf: 0.76);
+        // Toyota Vios: 4425 x 1730 x 1475, wheelbase 2550, 185/60R15.
+        public static readonly CarBodyStyle Sedan = new("sedan", "Sedan", "Vios, City, Mirage G4", CarRear.Notch,
+            Length: 4425, Width: 1730, Height: 1475, Wheelbase: 2550, FrontOverhang: 905, Tyre: 603,
+            Belt: 960, HoodFront: 730, Cowl: 1700,
+            RoofFront: 2330, RoofRear: 3220, RearGlassX: 3780, RearGlassY: 1000,
+            BPillar: 2830, CPillar: 3330, RearDoorEnd: 3560, Deck: 1015, CabinRatio: 0.78, Round: 5);
 
-        public static readonly CarBodyStyle Small = new("small", "Small car", CarRear.Hatch,
-            Front: 140, Back: 870, WheelFront: 262, WheelBack: 728,
-            Belt: 144, HoodFront: 162, Cowl: 320,
-            Roof: 62, RoofFront: 418, RoofRear: 724, RearGlassX: 850, RearGlassY: 142,
-            BPillar: 548, CPillar: 656, CabinHalf: 0.76);
+        // Suzuki Swift / Honda Brio class: 3845 x 1735 x 1495, wheelbase 2450.
+        public static readonly CarBodyStyle Hatchback = new("hatchback", "Hatchback", "Swift, Brio, Yaris", CarRear.Hatch,
+            Length: 3845, Width: 1735, Height: 1495, Wheelbase: 2450, FrontOverhang: 735, Tyre: 620,
+            Belt: 985, HoodFront: 770, Cowl: 1430,
+            RoofFront: 2040, RoofRear: 3180, RearGlassX: 3700, RearGlassY: 1010,
+            BPillar: 2470, CPillar: 2900, RearDoorEnd: 3150, Deck: 985, CabinRatio: 0.8, Round: 5);
 
-        public static readonly CarBodyStyle Crossover = new("crossover", "Crossover", CarRear.Hatch,
-            Front: 80, Back: 925, WheelFront: 230, WheelBack: 765,
-            Belt: 140, HoodFront: 148, Cowl: 336,
-            Roof: 56, RoofFront: 452, RoofRear: 764, RearGlassX: 900, RearGlassY: 138,
-            BPillar: 580, CPillar: 694, CabinHalf: 0.78);
+        // Toyota Wigo: 3660 x 1600 x 1520, wheelbase 2455, 175/65R14.
+        public static readonly CarBodyStyle Small = new("small", "Small car", "Wigo, Mirage, Celerio", CarRear.Hatch,
+            Length: 3660, Width: 1600, Height: 1520, Wheelbase: 2455, FrontOverhang: 640, Tyre: 583,
+            Belt: 965, HoodFront: 790, Cowl: 1330,
+            RoofFront: 1880, RoofRear: 3050, RearGlassX: 3570, RearGlassY: 1000,
+            BPillar: 2290, CPillar: 2780, RearDoorEnd: 3020, Deck: 965, CabinRatio: 0.82, Round: 5);
 
-        public static readonly CarBodyStyle Suv = new("suv", "SUV", CarRear.Box,
-            Front: 70, Back: 935, WheelFront: 225, WheelBack: 770,
-            Belt: 134, HoodFront: 140, Cowl: 340,
-            Roof: 44, RoofFront: 452, RoofRear: 884, RearGlassX: 918, RearGlassY: 132,
-            BPillar: 580, CPillar: 700, CabinHalf: 0.8);
+        // Toyota Raize: 4030 x 1710 x 1635, wheelbase 2525, 205/60R17.
+        public static readonly CarBodyStyle Crossover = new("crossover", "Crossover", "Raize, Territory, Coolray", CarRear.Hatch,
+            Length: 4030, Width: 1710, Height: 1635, Wheelbase: 2525, FrontOverhang: 790, Tyre: 678,
+            Belt: 1080, HoodFront: 880, Cowl: 1580,
+            RoofFront: 2200, RoofRear: 3420, RearGlassX: 3910, RearGlassY: 1130,
+            BPillar: 2540, CPillar: 3080, RearDoorEnd: 3290, Deck: 1080, CabinRatio: 0.8, Round: 5.5);
 
-        public static readonly CarBodyStyle BigSuv = new("bigsuv", "Big SUV", CarRear.Box,
-            Front: 50, Back: 955, WheelFront: 215, WheelBack: 790,
-            Belt: 128, HoodFront: 132, Cowl: 346,
-            Roof: 34, RoofFront: 456, RoofRear: 908, RearGlassX: 940, RearGlassY: 126,
-            BPillar: 590, CPillar: 718, CabinHalf: 0.82);
+        // Toyota Fortuner: 4795 x 1855 x 1835, wheelbase 2745, 265/60R18.
+        public static readonly CarBodyStyle Suv = new("suv", "SUV", "Fortuner, Montero Sport, Everest", CarRear.Box,
+            Length: 4795, Width: 1855, Height: 1835, Wheelbase: 2745, FrontOverhang: 900, Tyre: 775,
+            Belt: 1240, HoodFront: 1050, Cowl: 1830,
+            RoofFront: 2460, RoofRear: 4330, RearGlassX: 4690, RearGlassY: 1270,
+            BPillar: 2880, CPillar: 3520, RearDoorEnd: 3640, Deck: 1240, CabinRatio: 0.84, Round: 7);
 
-        public static readonly CarBodyStyle Mpv = new("mpv", "MPV", CarRear.Box,
-            Front: 70, Back: 935, WheelFront: 225, WheelBack: 775,
-            Belt: 138, HoodFront: 152, Cowl: 300,
-            Roof: 46, RoofFront: 404, RoofRear: 872, RearGlassX: 920, RearGlassY: 134,
-            BPillar: 548, CPillar: 704, CabinHalf: 0.8);
+        // Toyota Land Cruiser 300: 4985 x 1980 x 1945, wheelbase 2850, 265/55R20.
+        public static readonly CarBodyStyle BigSuv = new("bigsuv", "Big SUV", "Land Cruiser, Expedition, Patrol", CarRear.Box,
+            Length: 4985, Width: 1980, Height: 1945, Wheelbase: 2850, FrontOverhang: 920, Tyre: 800,
+            Belt: 1290, HoodFront: 1120, Cowl: 1910,
+            RoofFront: 2560, RoofRear: 4540, RearGlassX: 4880, RearGlassY: 1330,
+            BPillar: 3000, CPillar: 3700, RearDoorEnd: 3800, Deck: 1290, CabinRatio: 0.85, Round: 8);
 
-        public static readonly CarBodyStyle Van = new("van", "Van", CarRear.Box,
-            Front: 60, Back: 945, WheelFront: 200, WheelBack: 775,
-            Belt: 130, HoodFront: 140, Cowl: 236,
-            Roof: 30, RoofFront: 290, RoofRear: 916, RearGlassX: 936, RearGlassY: 126,
-            BPillar: 450, CPillar: 704, CabinHalf: 0.84);
+        // Toyota Innova: 4735 x 1830 x 1795, wheelbase 2750, 205/65R16.
+        public static readonly CarBodyStyle Mpv = new("mpv", "MPV", "Innova, Xpander, Avanza", CarRear.Box,
+            Length: 4735, Width: 1830, Height: 1795, Wheelbase: 2750, FrontOverhang: 870, Tyre: 672,
+            Belt: 1120, HoodFront: 930, Cowl: 1500,
+            RoofFront: 2060, RoofRear: 4280, RearGlassX: 4640, RearGlassY: 1150,
+            BPillar: 2470, CPillar: 3420, RearDoorEnd: 3580, Deck: 1120, CabinRatio: 0.84, Round: 6.5);
 
-        public static readonly CarBodyStyle Pickup = new("pickup", "Pickup", CarRear.Bed,
-            Front: 50, Back: 955, WheelFront: 215, WheelBack: 790,
-            Belt: 134, HoodFront: 140, Cowl: 336,
-            Roof: 48, RoofFront: 452, RoofRear: 652, RearGlassX: 664, RearGlassY: 130,
-            BPillar: 556, CPillar: 630, CabinHalf: 0.8);
+        // Toyota Hiace GL Grandia: 5300 x 1950 x 1990, wheelbase 3210, 215/70R16.
+        public static readonly CarBodyStyle Van = new("van", "Van", "Hiace, Urvan, Staria", CarRear.Box,
+            Length: 5300, Width: 1950, Height: 1990, Wheelbase: 3210, FrontOverhang: 990, Tyre: 717,
+            Belt: 1180, HoodFront: 1090, Cowl: 1300,
+            RoofFront: 1780, RoofRear: 5080, RearGlassX: 5240, RearGlassY: 1210,
+            BPillar: 2300, CPillar: 3450, RearDoorEnd: 3500, Deck: 1180, CabinRatio: 0.9, Round: 9);
+
+        // Toyota Hilux double cab: 5325 x 1855 x 1815, wheelbase 3085, 265/65R17.
+        public static readonly CarBodyStyle Pickup = new("pickup", "Pickup", "Hilux, Ranger, Navara", CarRear.Bed,
+            Length: 5325, Width: 1855, Height: 1815, Wheelbase: 3085, FrontOverhang: 930, Tyre: 776,
+            Belt: 1240, HoodFront: 1090, Cowl: 1960,
+            RoofFront: 2570, RoofRear: 3490, RearGlassX: 3580, RearGlassY: 1270,
+            BPillar: 2930, CPillar: 3420, RearDoorEnd: 3520, Deck: 1240, CabinRatio: 0.84, Round: 7);
 
         public static readonly IReadOnlyList<CarBodyStyle> All =
             new[] { Sedan, Hatchback, Small, Crossover, Suv, BigSuv, Mpv, Van, Pickup };
@@ -100,8 +119,7 @@ namespace ZEmpireAutoAccessories.Models
         /// <summary>
         /// The style for a vehicle classification, read from its name, so a
         /// class added on the Vehicle Classifications screen is drawn sensibly
-        /// without a code change. Anything not recognised is drawn as a sedan,
-        /// which is what every car was drawn as before.
+        /// without a code change. Anything not recognised is drawn as a sedan.
         /// </summary>
         public static CarBodyStyle For(string? classificationName)
         {

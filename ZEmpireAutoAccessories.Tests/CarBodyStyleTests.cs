@@ -47,13 +47,47 @@ public class CarBodyStyleTests
     }
 
     [Fact]
-    public void Doors_end_before_the_rear_wheel_arch()
+    public void Doors_sit_between_the_wheel_arches()
     {
-        // The rear door and the wheel arch must not overlap on the drawing.
         foreach (var s in CarBodyStyle.All)
         {
-            Assert.True(s.CPillar + 22 <= s.WheelBack - 47, s.Name);
-            Assert.True(s.Cowl + 32 >= s.WheelFront + 47, s.Name);
+            // The pillars in order, and the rear door ending no further back
+            // than over the rear wheel, where it wraps round the arch.
+            Assert.True(s.Cowl < s.BPillar && s.BPillar < s.CPillar && s.CPillar <= s.RearDoorEnd, s.Name);
+            Assert.True(s.RearDoorEnd <= s.WheelBack + s.ArchRadius, s.Name);
+            // The front door starts behind the front wheel arch.
+            Assert.True(s.Cowl + 150 >= s.WheelFront + s.ArchRadius, s.Name);
+        }
+    }
+
+    [Fact]
+    public void Every_style_is_a_real_cars_size()
+    {
+        foreach (var s in CarBodyStyle.All)
+        {
+            Assert.InRange(s.Length, 3400, 5500);
+            Assert.InRange(s.Width, 1450, 2050);
+            Assert.InRange(s.Height, 1400, 2100);
+            Assert.True(s.Wheelbase + s.FrontOverhang < s.Length, s.Name);
+            Assert.True(s.RoofFront < s.RoofRear && s.RoofRear <= s.RearGlassX && s.RearGlassX < s.Length, s.Name);
+        }
+    }
+
+    [Fact]
+    public void The_3d_profile_carries_the_body_wheels_and_every_shape()
+    {
+        foreach (var style in CarBodyStyle.All)
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(ChecklistDiagram.ProfileJson(style));
+            var root = doc.RootElement;
+            Assert.Equal(style.Key, root.GetProperty("style").GetString());
+            Assert.Equal(2, root.GetProperty("wheels").GetArrayLength());
+            Assert.True(root.GetProperty("body").GetArrayLength() >= 8, style.Name);
+            Assert.Equal(8, root.GetProperty("cabin").GetArrayLength());
+            var shapes = root.GetProperty("shapes").EnumerateArray().Select(e => e.GetProperty("key").GetString()).ToHashSet();
+            Assert.Contains("Hood", shapes);
+            Assert.Contains("Front Door Left", shapes);
+            Assert.Contains("Rear Door Right", shapes);
         }
     }
 }
