@@ -35,7 +35,7 @@ window.SITE = {
 
   // The full web address once the site is online (used for share links).
   // Leave "" to use whatever address the page is opened from.
-  siteUrl: ""
+  siteUrl: "https://sprncll.github.io/the-angelicum/"
 };
 
 /* Sections used to label articles. Add or rename freely. */
